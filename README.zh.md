@@ -22,26 +22,33 @@
 
 ## 快速使用
 
+无需克隆仓库或手动配置依赖，一行命令直接运行：
+
 ```bash
-git clone https://github.com/anbowork/ai-api-check.git
-cd ai-api-check
-node bin/ai-api-check.mjs
+npx @anbowork/ai-api-check
+```
+
+也可以全局安装后使用：
+
+```bash
+npm install -g @anbowork/ai-api-check
+ai-api-check
 ```
 
 ### 常用参数
 
 ```bash
 # 仅审计本机代理与 AI 环境变量（不发起网络请求）
-node bin/ai-api-check.mjs --env-only
+npx @anbowork/ai-api-check --env-only
 
 # 通过指定 HTTP CONNECT 代理测试端到端连通性（输出自动脱敏账密）
-node bin/ai-api-check.mjs --proxy http://127.0.0.1:7890
+npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890
 
 # 检测自定义 API 网关或中转地址
-node bin/ai-api-check.mjs --url https://api.openai.com/v1/models --url https://api.anthropic.com/v1/messages
+npx @anbowork/ai-api-check --url https://api.openai.com/v1/models --url https://api.anthropic.com/v1/messages
 
 # 输出 JSON 结构化结果
-node bin/ai-api-check.mjs --json
+npx @anbowork/ai-api-check --json
 ```
 
 | 参数 | 说明 |

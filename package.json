@@ -8,7 +8,18 @@
     ".": "./src/index.mjs"
   },
   "bin": {
-    "ai-api-check": "./bin/ai-api-check.mjs"
+    "ai-api-check": "bin/ai-api-check.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "start": "node bin/ai-api-check.mjs",

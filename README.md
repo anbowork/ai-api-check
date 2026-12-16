@@ -24,28 +24,33 @@ Even when your terminal proxy works in `curl`, Node.js CLI tools often fail sile
 
 ## Quick Start
 
-Run directly with `npx` (once published) or clone and run locally:
+Run directly in one line without installing or cloning:
 
 ```bash
-git clone https://github.com/anbowork/ai-api-check.git
-cd ai-api-check
-node bin/ai-api-check.mjs
+npx @anbowork/ai-api-check
+```
+
+Or install globally:
+
+```bash
+npm install -g @anbowork/ai-api-check
+ai-api-check
 ```
 
 ### Common Options
 
 ```bash
 # Audit proxy & AI environment variables only (no network requests)
-node bin/ai-api-check.mjs --env-only
+npx @anbowork/ai-api-check --env-only
 
 # Probe endpoints through an explicit HTTP CONNECT proxy (credentials masked in output)
-node bin/ai-api-check.mjs --proxy http://127.0.0.1:7890
+npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890
 
 # Probe a custom API gateway or relay endpoint
-node bin/ai-api-check.mjs --url https://api.openai.com/v1/models --url https://api.anthropic.com/v1/messages
+npx @anbowork/ai-api-check --url https://api.openai.com/v1/models --url https://api.anthropic.com/v1/messages
 
 # Output machine-readable JSON for scripts or bug reports
-node bin/ai-api-check.mjs --json
+npx @anbowork/ai-api-check --json
 ```
 
 | Flag | Description |
