@@ -2,7 +2,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import tls from "node:tls";
 import { performance } from "node:perf_hooks";
-import { redactUrl } from "./env.mjs";
+import { matchesNoProxy, redactUrl } from "./env.mjs";
 
 export const DEFAULT_TARGETS = [
   { name: "Anthropic", url: "https://api.anthropic.com/v1/messages" },
@@ -10,13 +10,19 @@ export const DEFAULT_TARGETS = [
   { name: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta/models" }
 ];
 
+const SOCKS5_SCHEMES = new Set(["socks5:", "socks5h:", "socks:"]);
+
 function roundMs(value) {
   return Math.max(0, Math.round(value * 10) / 10);
 }
 
 function classifyError(err) {
   if (!err) return "UNKNOWN";
-  if (err.code === "PROXY_CONNECT_FAILED" || err.code === "UNSUPPORTED_PROXY_SCHEME") {
+  if (
+    err.code === "PROXY_CONNECT_FAILED" ||
+    err.code === "UNSUPPORTED_PROXY_SCHEME" ||
+    err.code === "SOCKS5_FAILED"
+  ) {
     return err.code;
   }
   const code = String(err.code || "");
@@ -130,6 +136,16 @@ function upgradeTls({ socket, servername, deadline }) {
   });
 }
 
+function extractTlsIssuer(tlsSocket) {
+  try {
+    const cert = tlsSocket.getPeerCertificate();
+    if (!cert || !cert.issuer) return null;
+    return cert.issuer.O || cert.issuer.CN || null;
+  } catch {
+    return null;
+  }
+}
+
 function sendHttpProbe({ socket, requestText, deadline }) {
   return new Promise((resolve, reject) => {
     const ms = remainingMs(deadline);
@@ -202,7 +218,7 @@ function negotiateConnectTunnel({ socket, targetHost, targetPort, proxyUrl, dead
     const headers = [
       `CONNECT ${targetHost}:${targetPort} HTTP/1.1`,
       `Host: ${targetHost}:${targetPort}`,
-      "User-Agent: ai-api-check/0.1.0"
+      "User-Agent: ai-api-check/0.2.0"
     ];
     if (proxyUrl.username || proxyUrl.password) {
       const rawUser = decodeURIComponent(proxyUrl.username);
@@ -264,13 +280,226 @@ function negotiateConnectTunnel({ socket, targetHost, targetPort, proxyUrl, dead
   });
 }
 
+function createSocketByteReader(socket, deadline) {
+  let buf = Buffer.alloc(0);
+  let closed = false;
+  let failure = null;
+  let waiter = null;
+
+  function wake() {
+    if (!waiter) return;
+    const { need, resolve, reject } = waiter;
+    if (failure) {
+      waiter = null;
+      reject(failure);
+      return;
+    }
+    if (buf.length >= need) {
+      const slice = buf.subarray(0, need);
+      buf = buf.subarray(need);
+      waiter = null;
+      resolve(slice);
+      return;
+    }
+    if (closed) {
+      waiter = null;
+      const err = new Error("SOCKS5 connection closed unexpectedly");
+      err.code = "SOCKS5_FAILED";
+      reject(err);
+    }
+  }
+
+  const onData = (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    wake();
+  };
+
+  const onError = (err) => {
+    failure = err;
+    wake();
+  };
+
+  const onClose = () => {
+    closed = true;
+    wake();
+  };
+
+  const onTimeout = () => {
+    const err = new Error(`SOCKS5 handshake timed out after ${remainingMs(deadline)}ms`);
+    err.code = "TIMEOUT";
+    failure = err;
+    socket.destroy();
+    wake();
+  };
+
+  socket.setTimeout(remainingMs(deadline));
+  socket.on("data", onData);
+  socket.once("error", onError);
+  socket.once("close", onClose);
+  socket.once("timeout", onTimeout);
+
+  return {
+    readExact(need) {
+      if (failure) return Promise.reject(failure);
+      if (buf.length >= need) {
+        const slice = buf.subarray(0, need);
+        buf = buf.subarray(need);
+        return Promise.resolve(slice);
+      }
+      if (closed) {
+        const err = new Error("SOCKS5 connection closed unexpectedly");
+        err.code = "SOCKS5_FAILED";
+        return Promise.reject(err);
+      }
+      return new Promise((resolve, reject) => {
+        waiter = { need, resolve, reject };
+      });
+    },
+    release() {
+      socket.setTimeout(0);
+      socket.off("data", onData);
+      socket.off("error", onError);
+      socket.off("close", onClose);
+      socket.off("timeout", onTimeout);
+      if (buf.length > 0) {
+        socket.unshift(buf);
+        buf = Buffer.alloc(0);
+      }
+    }
+  };
+}
+
 /**
- * Probe a single AI API endpoint directly or via an explicit HTTP CONNECT proxy.
+ * Zero-dependency RFC 1928 + RFC 1929 SOCKS5 tunnel negotiation.
+ */
+async function negotiateSocks5Tunnel({ socket, targetHost, targetPort, proxyUrl, deadline }) {
+  const reader = createSocketByteReader(socket, deadline);
+  try {
+    const hasAuth = Boolean(proxyUrl.username || proxyUrl.password);
+    const methods = hasAuth ? Buffer.from([0x05, 0x02, 0x00, 0x02]) : Buffer.from([0x05, 0x01, 0x00]);
+    socket.write(methods);
+
+    const greetingReply = await reader.readExact(2);
+    if (greetingReply[0] !== 0x05 || greetingReply[1] === 0xff) {
+      const err = new Error("SOCKS5 server rejected authentication methods");
+      err.code = "SOCKS5_FAILED";
+      throw err;
+    }
+
+    if (greetingReply[1] === 0x02) {
+      const rawUser = Buffer.from(decodeURIComponent(proxyUrl.username || ""), "utf8");
+      const rawPass = Buffer.from(decodeURIComponent(proxyUrl.password || ""), "utf8");
+      if (rawUser.length > 255 || rawPass.length > 255) {
+        const err = new Error("SOCKS5 username or password exceeds 255 bytes");
+        err.code = "SOCKS5_FAILED";
+        throw err;
+      }
+      const authReq = Buffer.concat([
+        Buffer.from([0x01, rawUser.length]),
+        rawUser,
+        Buffer.from([rawPass.length]),
+        rawPass
+      ]);
+      socket.write(authReq);
+
+      const authReply = await reader.readExact(2);
+      if (authReply[1] !== 0x00) {
+        const err = new Error("SOCKS5 username/password authentication failed");
+        err.code = "SOCKS5_FAILED";
+        throw err;
+      }
+    } else if (greetingReply[1] !== 0x00) {
+      const err = new Error(`Unsupported SOCKS5 auth method selected: ${greetingReply[1]}`);
+      err.code = "SOCKS5_FAILED";
+      throw err;
+    }
+
+    const cleanHost = targetHost.replace(/^\[|\]$/g, "");
+    let addrPart;
+    if (net.isIPv4(cleanHost)) {
+      addrPart = Buffer.from([0x01, ...cleanHost.split(".").map(Number)]);
+    } else {
+      const hostBuf = Buffer.from(cleanHost, "utf8");
+      addrPart = Buffer.concat([Buffer.from([0x03, hostBuf.length]), hostBuf]);
+    }
+
+    const portBuf = Buffer.allocUnsafe(2);
+    portBuf.writeUInt16BE(targetPort, 0);
+    const connectReq = Buffer.concat([
+      Buffer.from([0x05, 0x01, 0x00]),
+      addrPart,
+      portBuf
+    ]);
+    socket.write(connectReq);
+
+    const head = await reader.readExact(4);
+    if (head[0] !== 0x05 || head[1] !== 0x00) {
+      const err = new Error(`SOCKS5 CONNECT failed with reply code 0x${head[1].toString(16)}`);
+      err.code = "SOCKS5_FAILED";
+      throw err;
+    }
+
+    const atyp = head[3];
+    if (atyp === 0x01) {
+      await reader.readExact(6);
+    } else if (atyp === 0x03) {
+      const lenBuf = await reader.readExact(1);
+      await reader.readExact(lenBuf[0] + 2);
+    } else if (atyp === 0x04) {
+      await reader.readExact(18);
+    }
+  } finally {
+    reader.release();
+  }
+}
+
+/**
+ * Determine active proxy URL from shell env or OS system proxy.
+ */
+export function resolveAutoProxy(env = process.env, systemProxy = null) {
+  const candidates = [
+    env.HTTPS_PROXY,
+    env.https_proxy,
+    env.ALL_PROXY,
+    env.all_proxy,
+    env.HTTP_PROXY,
+    env.http_proxy
+  ];
+  for (const val of candidates) {
+    if (typeof val === "string" && val.trim()) {
+      return { proxyUrl: val.trim(), source: "env" };
+    }
+  }
+  if (systemProxy?.enabled) {
+    const sys = systemProxy.httpsProxy || systemProxy.httpProxy || systemProxy.socksProxy;
+    if (sys) {
+      return { proxyUrl: sys, source: "system" };
+    }
+  }
+  return { proxyUrl: null, source: "none" };
+}
+
+/**
+ * Check whether a target URL should bypass the effective env proxy via NO_PROXY.
+ */
+export function shouldBypassProxy(url, env = process.env) {
+  try {
+    const u = new URL(url);
+    const noProxy = String(env.NO_PROXY ?? env.no_proxy ?? "").trim();
+    return matchesNoProxy(u.hostname, noProxy);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Probe a single AI API endpoint directly or via an HTTP CONNECT / SOCKS5 proxy.
  * Never sends API keys; any valid HTTP response confirms network + TLS reachability.
  */
-export async function probeEndpoint({ name, url, proxy = null, timeoutMs = 8000 }) {
+export async function probeEndpoint({ name, url, proxy = null, mode = null, timeoutMs = 8000 }) {
   const startTotal = performance.now();
   const deadline = startTotal + timeoutMs;
+  const resolvedMode = mode || (proxy ? "proxy" : "direct");
 
   let targetUrl;
   try {
@@ -279,6 +508,7 @@ export async function probeEndpoint({ name, url, proxy = null, timeoutMs = 8000 
     return {
       name: name || url,
       url,
+      mode: resolvedMode,
       viaProxy: proxy ? redactUrl(proxy) : null,
       reachable: false,
       errorCode: "INVALID_URL",
@@ -291,6 +521,7 @@ export async function probeEndpoint({ name, url, proxy = null, timeoutMs = 8000 
     return {
       name: name || targetUrl.host,
       url: targetUrl.href,
+      mode: resolvedMode,
       viaProxy: proxy ? redactUrl(proxy) : null,
       reachable: false,
       errorCode: "INVALID_URL",
@@ -305,6 +536,7 @@ export async function probeEndpoint({ name, url, proxy = null, timeoutMs = 8000 
   const result = {
     name: name || targetUrl.hostname,
     url: targetUrl.href,
+    mode: resolvedMode,
     viaProxy: proxy ? redactUrl(proxy) : null,
     reachable: false,
     httpStatus: null,
@@ -314,6 +546,7 @@ export async function probeEndpoint({ name, url, proxy = null, timeoutMs = 8000 
     tlsMs: null,
     tlsProtocol: null,
     alpn: null,
+    tlsIssuer: null,
     ttfbMs: null,
     totalMs: null,
     errorCode: null,
@@ -333,27 +566,28 @@ export async function probeEndpoint({ name, url, proxy = null, timeoutMs = 8000 
       }
 
       const proxyProto = proxyUrl.protocol.toLowerCase();
-      if (proxyProto !== "http:" && proxyProto !== "https:") {
-        const err = new Error(
-          `Direct socket probe only supports http:// or https:// proxies (got ${proxyProto}).`
-        );
+      const isHttpProxy = proxyProto === "http:" || proxyProto === "https:";
+      const isSocksProxy = SOCKS5_SCHEMES.has(proxyProto);
+
+      if (!isHttpProxy && !isSocksProxy) {
+        const err = new Error(`Unsupported proxy scheme: ${proxyProto}`);
         err.code = "UNSUPPORTED_PROXY_SCHEME";
         throw err;
       }
 
-      const proxyPort = Number(proxyUrl.port) || (proxyProto === "https:" ? 443 : 80);
+      const proxyPort = Number(proxyUrl.port) || (isSocksProxy ? 1080 : proxyProto === "https:" ? 443 : 80);
       const t0 = performance.now();
-      const rawSocket = await connectTcp({ host: proxyUrl.hostname, port: proxyPort, deadline });
+      const rawSocket = await connectTcp({
+        host: proxyUrl.hostname.replace(/^\[|\]$/g, ""),
+        port: proxyPort,
+        deadline
+      });
       result.tcpMs = roundMs(performance.now() - t0);
       activeSocket = rawSocket;
 
-      if (proxyProto === "https:") {
-        activeSocket = await upgradeTls({ socket: rawSocket, servername: proxyUrl.hostname, deadline });
-      }
-
-      if (isHttpsTarget) {
+      if (isSocksProxy) {
         const connectStart = performance.now();
-        await negotiateConnectTunnel({
+        await negotiateSocks5Tunnel({
           socket: activeSocket,
           targetHost: targetUrl.hostname,
           targetPort,
@@ -362,21 +596,24 @@ export async function probeEndpoint({ name, url, proxy = null, timeoutMs = 8000 
         });
         result.proxyConnectMs = roundMs(performance.now() - connectStart);
 
-        const tlsStart = performance.now();
-        const tlsSocket = await upgradeTls({
-          socket: activeSocket,
-          servername: targetUrl.hostname,
-          deadline
-        });
-        result.tlsMs = roundMs(performance.now() - tlsStart);
-        result.tlsProtocol = tlsSocket.getProtocol() || null;
-        result.alpn = tlsSocket.alpnProtocol || "http/1.1";
-        activeSocket = tlsSocket;
+        if (isHttpsTarget) {
+          const tlsStart = performance.now();
+          const tlsSocket = await upgradeTls({
+            socket: activeSocket,
+            servername: targetUrl.hostname,
+            deadline
+          });
+          result.tlsMs = roundMs(performance.now() - tlsStart);
+          result.tlsProtocol = tlsSocket.getProtocol() || null;
+          result.alpn = tlsSocket.alpnProtocol || "http/1.1";
+          result.tlsIssuer = extractTlsIssuer(tlsSocket);
+          activeSocket = tlsSocket;
+        }
 
         const req = [
           `GET ${pathWithQuery} HTTP/1.1`,
           `Host: ${targetUrl.host}`,
-          "User-Agent: ai-api-check/0.1.0",
+          "User-Agent: ai-api-check/0.2.0",
           "Accept: application/json",
           "Connection: close",
           "",
@@ -387,29 +624,71 @@ export async function probeEndpoint({ name, url, proxy = null, timeoutMs = 8000 
         result.httpStatus = httpRes.status;
         result.ttfbMs = httpRes.ttfbMs;
       } else {
-        const proxyHeaders = [
-          `GET ${targetUrl.href} HTTP/1.1`,
-          `Host: ${targetUrl.host}`,
-          "User-Agent: ai-api-check/0.1.0",
-          "Accept: application/json",
-          "Proxy-Connection: close",
-          "Connection: close"
-        ];
-        if (proxyUrl.username || proxyUrl.password) {
-          const rawUser = decodeURIComponent(proxyUrl.username);
-          const rawPass = decodeURIComponent(proxyUrl.password);
-          const token = Buffer.from(`${rawUser}:${rawPass}`).toString("base64");
-          proxyHeaders.push(`Proxy-Authorization: Basic ${token}`);
+        if (proxyProto === "https:") {
+          activeSocket = await upgradeTls({ socket: rawSocket, servername: proxyUrl.hostname, deadline });
         }
-        proxyHeaders.push("", "");
 
-        const httpRes = await sendHttpProbe({
-          socket: activeSocket,
-          requestText: proxyHeaders.join("\r\n"),
-          deadline
-        });
-        result.httpStatus = httpRes.status;
-        result.ttfbMs = httpRes.ttfbMs;
+        if (isHttpsTarget) {
+          const connectStart = performance.now();
+          await negotiateConnectTunnel({
+            socket: activeSocket,
+            targetHost: targetUrl.hostname,
+            targetPort,
+            proxyUrl,
+            deadline
+          });
+          result.proxyConnectMs = roundMs(performance.now() - connectStart);
+
+          const tlsStart = performance.now();
+          const tlsSocket = await upgradeTls({
+            socket: activeSocket,
+            servername: targetUrl.hostname,
+            deadline
+          });
+          result.tlsMs = roundMs(performance.now() - tlsStart);
+          result.tlsProtocol = tlsSocket.getProtocol() || null;
+          result.alpn = tlsSocket.alpnProtocol || "http/1.1";
+          result.tlsIssuer = extractTlsIssuer(tlsSocket);
+          activeSocket = tlsSocket;
+
+          const req = [
+            `GET ${pathWithQuery} HTTP/1.1`,
+            `Host: ${targetUrl.host}`,
+            "User-Agent: ai-api-check/0.2.0",
+            "Accept: application/json",
+            "Connection: close",
+            "",
+            ""
+          ].join("\r\n");
+
+          const httpRes = await sendHttpProbe({ socket: activeSocket, requestText: req, deadline });
+          result.httpStatus = httpRes.status;
+          result.ttfbMs = httpRes.ttfbMs;
+        } else {
+          const proxyHeaders = [
+            `GET ${targetUrl.href} HTTP/1.1`,
+            `Host: ${targetUrl.host}`,
+            "User-Agent: ai-api-check/0.2.0",
+            "Accept: application/json",
+            "Proxy-Connection: close",
+            "Connection: close"
+          ];
+          if (proxyUrl.username || proxyUrl.password) {
+            const rawUser = decodeURIComponent(proxyUrl.username);
+            const rawPass = decodeURIComponent(proxyUrl.password);
+            const token = Buffer.from(`${rawUser}:${rawPass}`).toString("base64");
+            proxyHeaders.push(`Proxy-Authorization: Basic ${token}`);
+          }
+          proxyHeaders.push("", "");
+
+          const httpRes = await sendHttpProbe({
+            socket: activeSocket,
+            requestText: proxyHeaders.join("\r\n"),
+            deadline
+          });
+          result.httpStatus = httpRes.status;
+          result.ttfbMs = httpRes.ttfbMs;
+        }
       }
     } else {
       const dnsStart = performance.now();
@@ -436,13 +715,14 @@ export async function probeEndpoint({ name, url, proxy = null, timeoutMs = 8000 
         result.tlsMs = roundMs(performance.now() - tlsStart);
         result.tlsProtocol = tlsSocket.getProtocol() || null;
         result.alpn = tlsSocket.alpnProtocol || "http/1.1";
+        result.tlsIssuer = extractTlsIssuer(tlsSocket);
         activeSocket = tlsSocket;
       }
 
       const req = [
         `GET ${pathWithQuery} HTTP/1.1`,
         `Host: ${targetUrl.host}`,
-        "User-Agent: ai-api-check/0.1.0",
+        "User-Agent: ai-api-check/0.2.0",
         "Accept: application/json",
         "Connection: close",
         "",

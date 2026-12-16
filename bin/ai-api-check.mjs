@@ -1,6 +1,18 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
-import { auditProxyEnv, DEFAULT_TARGETS, formatReport, probeEndpoint } from "../src/index.mjs";
+import {
+  auditCliConfigs,
+  auditProxyEnv,
+  DEFAULT_TARGETS,
+  detectShell,
+  detectSystemProxy,
+  formatMarkdownReport,
+  formatReport,
+  generateFixCommands,
+  probeEndpoint,
+  resolveAutoProxy,
+  shouldBypassProxy
+} from "../src/index.mjs";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json");
@@ -8,20 +20,24 @@ const pkg = require("../package.json");
 function printHelp() {
   console.log(`ai-api-check v${pkg.version}
 
-Audit proxy environment variables and check connectivity + handshake latency
-to OpenAI, Anthropic, and Google Gemini API endpoints.
+Zero-dependency diagnostic CLI for Claude Code, Codex, and AI API endpoints.
+Audits proxy env vars, OS system proxy, CLI configs, and direct vs HTTP/SOCKS5 reachability.
 
 Usage:
   ai-api-check [options]
 
 Options:
-  --env-only        Audit proxy environment variables without network probes
-  --url <url>       Probe a custom URL (repeatable; replaces default targets)
-  --proxy <url>     Probe endpoints via an explicit HTTP CONNECT proxy
-  --timeout <ms>    Per-target timeout in milliseconds (default: 8000)
-  --json            Print machine-readable JSON output
-  -v, --version     Print version
-  -h, --help        Show this help message
+  --env-only          Audit environment and configs without network probes
+  --url <url>         Probe a custom URL (repeatable; replaces default targets)
+  --proxy <url>       Force probing via a specific HTTP CONNECT or SOCKS5 proxy
+  --direct-only       Only run direct probes (skip auto-detected proxy A/B check)
+  --no-system-proxy   Skip OS system proxy detection (Windows registry / macOS scutil)
+  --no-config         Skip ~/.claude/settings.json and ~/.codex/config.toml inspection
+  --timeout <ms>      Per-target timeout in milliseconds (default: 8000)
+  --markdown, --md    Print redacted GitHub-Issue-ready Markdown report
+  --json              Print machine-readable JSON output
+  -v, --version       Print version
+  -h, --help          Show this help message
 `);
 }
 
@@ -30,7 +46,11 @@ function parseArgs(argv) {
     envOnly: false,
     urls: [],
     proxy: null,
+    directOnly: false,
+    noSystemProxy: false,
+    noConfig: false,
     timeoutMs: 8000,
+    markdown: false,
     json: false,
     help: false,
     version: false
@@ -40,6 +60,14 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--env-only") {
       opts.envOnly = true;
+    } else if (arg === "--direct-only") {
+      opts.directOnly = true;
+    } else if (arg === "--no-system-proxy") {
+      opts.noSystemProxy = true;
+    } else if (arg === "--no-config") {
+      opts.noConfig = true;
+    } else if (arg === "--markdown" || arg === "--md") {
+      opts.markdown = true;
     } else if (arg === "--json") {
       opts.json = true;
     } else if (arg === "-h" || arg === "--help") {
@@ -90,8 +118,21 @@ async function main() {
   }
 
   const envAudit = auditProxyEnv(process.env);
-  let probes = [];
+  const systemProxy = opts.noSystemProxy ? null : await detectSystemProxy();
+  const configAudit = opts.noConfig
+    ? null
+    : auditCliConfigs({ env: process.env, systemProxy });
 
+  const shell = detectShell(process.env, process.platform);
+  const fixCommands = generateFixCommands({
+    envAudit,
+    configAudit,
+    systemProxy,
+    shell,
+    env: process.env
+  });
+
+  let probes = [];
   if (!opts.envOnly) {
     const targets = opts.urls.length > 0
       ? opts.urls.map((url) => {
@@ -103,16 +144,53 @@ async function main() {
         })
       : DEFAULT_TARGETS;
 
-    probes = await Promise.all(
-      targets.map((target) =>
-        probeEndpoint({
-          name: target.name,
-          url: target.url,
-          proxy: opts.proxy,
-          timeoutMs: opts.timeoutMs
-        })
-      )
-    );
+    if (opts.proxy) {
+      probes = await Promise.all(
+        targets.map((target) =>
+          probeEndpoint({
+            name: target.name,
+            url: target.url,
+            proxy: opts.proxy,
+            mode: "proxy",
+            timeoutMs: opts.timeoutMs
+          })
+        )
+      );
+    } else {
+      const autoProxy = opts.directOnly ? { proxyUrl: null, source: "none" } : resolveAutoProxy(process.env, systemProxy);
+      const tasks = [];
+
+      for (const target of targets) {
+        tasks.push(
+          probeEndpoint({
+            name: target.name,
+            url: target.url,
+            proxy: null,
+            mode: "direct",
+            timeoutMs: opts.timeoutMs
+          })
+        );
+      }
+
+      if (autoProxy.proxyUrl) {
+        for (const target of targets) {
+          if (autoProxy.source === "env" && shouldBypassProxy(target.url, process.env)) {
+            continue;
+          }
+          tasks.push(
+            probeEndpoint({
+              name: target.name,
+              url: target.url,
+              proxy: autoProxy.proxyUrl,
+              mode: autoProxy.source,
+              timeoutMs: opts.timeoutMs
+            })
+          );
+        }
+      }
+
+      probes = await Promise.all(tasks);
+    }
   }
 
   if (opts.json) {
@@ -121,20 +199,61 @@ async function main() {
         {
           version: pkg.version,
           envOnly: opts.envOnly,
+          systemProxy,
           envAudit,
-          probes
+          configAudit,
+          probes,
+          fixCommands
         },
         null,
         2
       )
     );
+  } else if (opts.markdown) {
+    process.stdout.write(
+      formatMarkdownReport({
+        version: pkg.version,
+        envAudit,
+        configAudit,
+        systemProxy,
+        probes,
+        fixCommands,
+        envOnly: opts.envOnly
+      })
+    );
   } else {
-    process.stdout.write(formatReport({ envAudit, probes, envOnly: opts.envOnly }));
+    process.stdout.write(
+      formatReport({
+        version: pkg.version,
+        envAudit,
+        configAudit,
+        systemProxy,
+        probes,
+        fixCommands,
+        envOnly: opts.envOnly
+      })
+    );
   }
 
-  const hasEnvErrors = envAudit.summary.errorCount > 0;
-  const hasProbeFailures = probes.some((item) => !item.reachable);
-  if (hasEnvErrors || hasProbeFailures) {
+  const allIssues = [...envAudit.issues, ...(configAudit?.issues || [])];
+  const hasErrors = allIssues.some((item) => item.severity === "error");
+
+  let hasConnectivityFailure = false;
+  if (probes.length > 0) {
+    const byUrl = new Map();
+    for (const p of probes) {
+      if (!byUrl.has(p.url)) byUrl.set(p.url, []);
+      byUrl.get(p.url).push(p);
+    }
+    for (const list of byUrl.values()) {
+      if (!list.some((p) => p.reachable)) {
+        hasConnectivityFailure = true;
+        break;
+      }
+    }
+  }
+
+  if (hasErrors || hasConnectivityFailure) {
     process.exitCode = 1;
   }
 }

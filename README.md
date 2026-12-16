@@ -2,25 +2,17 @@
 
 [简体中文](./README.zh.md)
 
-Zero-dependency Node.js CLI to audit proxy environment variables and check connectivity and handshake latency to **Anthropic**, **OpenAI**, and **Google Gemini** API endpoints.
+Zero-dependency Node.js CLI to diagnose why **Claude Code**, **Codex**, or other Node.js AI CLIs fail even when your browser or `curl` works.
 
-Built to diagnose the classic **"curl works, but Claude Code / Codex / Node.js CLI fails"** problem.
+It audits proxy env conflicts, OS system proxy sync, `~/.claude/settings.json` / `~/.codex/config.toml` (without ever reading API keys), probes **Anthropic**, **OpenAI**, and **Google Gemini** via Direct + HTTP CONNECT + native RFC 1928 SOCKS5 A/B checks, and prints copy-paste shell fixes or a redacted GitHub-Issue-ready Markdown report.
 
-## Why `curl` works while Node.js AI CLIs fail
+## Why your browser or `curl` works while AI CLIs fail
 
-Even when your terminal proxy works in `curl`, Node.js CLI tools often fail silently or reset connections because of four environment mismatches:
-
-1. **`ALL_PROXY=socks5://...`**: `curl` speaks SOCKS5 natively, while Node.js `fetch` / `undici` does not handle `socks5://` proxy URLs out of the box.
-2. **`HTTPS_PROXY=https://127.0.0.1:7890`**: Most local proxy listeners accept plain HTTP `CONNECT`, not TLS-over-proxy. Setting `https://` causes TLS handshake failures before traffic even leaves your machine.
-3. **Uppercase vs lowercase conflict**: Having different values in `HTTPS_PROXY` and `https_proxy` causes `curl` and Node.js libraries to pick different paths.
-4. **Missing `localhost` in `NO_PROXY`**: Routing `localhost` or `127.0.0.1` through a proxy breaks local MCP servers and browser OAuth callbacks.
-
-`ai-api-check` inspects all of these locally (automatically redacting proxy credentials) and measures direct or HTTP `CONNECT` tunnel timing phase by phase (`DNS` → `TCP` → `TLS` → `TTFB`) without sending any API keys.
-
-## Requirements
-
-- Node.js `>= 20.0.0`
-- Zero external npm dependencies
+1. **OS system proxy is not inherited by terminals**: Browsers read Windows Registry / macOS `scutil --proxy` automatically, whereas Node.js terminal CLIs stay direct unless `HTTP_PROXY` / `HTTPS_PROXY` are exported in your shell.
+2. **`ALL_PROXY=socks5://...`**: `curl` speaks SOCKS5 natively, while Node.js `fetch` / `undici` expects an `http://` proxy endpoint. `ai-api-check` uses a built-in RFC 1928 SOCKS5 client so you can verify whether your SOCKS5 port works separately from Node `fetch`.
+3. **`HTTPS_PROXY=https://127.0.0.1:7890`**: Most local proxy listeners expect plain HTTP `CONNECT`, not TLS-over-proxy.
+4. **Config & case conflicts**: Differing `HTTPS_PROXY` vs `https_proxy`, conflicting `env` values inside `~/.claude/settings.json`, or missing `localhost,127.0.0.1` in `NO_PROXY` break local MCP servers and OAuth callbacks.
+5. **Broken custom CA paths**: A missing `NODE_EXTRA_CA_CERTS` or `SSL_CERT_FILE` target breaks TLS verification.
 
 ## Quick Start
 
@@ -40,60 +32,74 @@ ai-api-check
 ### Common Options
 
 ```bash
-# Audit proxy & AI environment variables only (no network requests)
+# Audit proxy env vars, OS system proxy, and Claude/Codex configs without network probes
 npx @anbowork/ai-api-check --env-only
 
-# Probe endpoints through an explicit HTTP CONNECT proxy (credentials masked in output)
-npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890
+# Generate a redacted, GitHub-Issue-ready Markdown diagnostic report
+npx @anbowork/ai-api-check --markdown
 
-# Probe a custom API gateway or relay endpoint
+# Force probing via an explicit HTTP CONNECT or SOCKS5 proxy
+npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890
+npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:1080
+
+# Probe a custom relay or gateway URL
 npx @anbowork/ai-api-check --url https://api.openai.com/v1/models --url https://api.anthropic.com/v1/messages
 
-# Output machine-readable JSON for scripts or bug reports
+# Output structured JSON for scripts
 npx @anbowork/ai-api-check --json
 ```
 
 | Flag | Description |
 |---|---|
-| `--env-only` | Only audit proxy and AI base URL environment variables |
+| `--env-only` | Only audit env vars, OS system proxy, and CLI config files |
 | `--url <url>` | Probe a custom URL (can be passed multiple times; replaces defaults) |
-| `--proxy <url>` | Test HTTPS endpoints through an explicit `http://` `CONNECT` proxy |
+| `--proxy <url>` | Probe via an explicit `http://`, `https://`, or `socks5://` proxy |
+| `--direct-only` | Skip auto-detected proxy A/B comparison and run direct probes only |
+| `--no-system-proxy` | Skip Windows Registry / macOS `scutil` system proxy check |
+| `--no-config` | Skip `~/.claude/settings.json` and `~/.codex/config.toml` audit |
 | `--timeout <ms>` | Per-target timeout in milliseconds (default: `8000`) |
+| `--markdown`, `--md` | Print a redacted Markdown report ready to paste into GitHub Issues |
 | `--json` | Output structured JSON |
 | `-h`, `--help` | Show CLI help |
 
 ## Example Output (Simulated)
 
 ```text
-ai-api-check
-============
+ai-api-check v0.2.0
+===================
 
 1. Proxy & AI Environment Audit
   HTTPS_PROXY              https://***:***@127.0.0.1:7890
   ALL_PROXY                socks5://127.0.0.1:1080
 
+  OS System Proxy (windows-registry): ENABLED -> http://127.0.0.1:7890
+
+2. Local CLI Config Inspection (No Keys Read)
+  Claude settings.json: found (no proxy/base_url env overrides)
+  Codex config.toml: found (provider=default, official endpoint)
+
   [WARN] HTTPS_PROXY_SCHEME: HTTPS_PROXY uses an https:// scheme, whereas most local proxy listeners expect http://.
          Hint: If your local proxy port speaks plain HTTP CONNECT, change the scheme from https:// to http://.
   [WARN] SOCKS_IN_NODE: ALL_PROXY uses socks5:, which curl supports but Node.js native fetch/undici does not handle natively.
          Hint: Use an http:// local proxy endpoint for Node.js CLIs, or route requests through a local HTTP CONNECT bridge.
-  [WARN] NO_PROXY_MISSING_LOCALHOST: Proxy variables are active, but NO_PROXY does not bypass both localhost and 127.0.0.1.
-         Hint: Set NO_PROXY=localhost,127.0.0.1,::1 so local MCP servers and browser OAuth callbacks stay direct.
 
-2. Endpoint Connectivity & Handshake Latency
-  Target        Result      DNS      TCP      TLS      TTFB     Total
-  ---------------------------------------------------------------------
-  Anthropic     OK (401)    12.4ms   38.1ms   54.6ms   62.0ms   167.8ms
-  OpenAI        OK (401)    10.2ms   35.0ms   49.8ms   58.3ms   154.1ms
-  Gemini        OK (403)    14.7ms   41.2ms   51.1ms   60.4ms   168.0ms
+3. Endpoint Connectivity & Handshake Latency
+  Mode    Target       Result      DNS      TCP      TLS      TTFB     Total
+  ----------------------------------------------------------------------------
+  direct  Anthropic    TIMEOUT     12.1ms   -        -        -        8001.2ms
+  env     Anthropic    OK (401)    -        3.2ms    51.4ms   60.1ms   119.5ms
+    proxy=http://127.0.0.1:7890 | tunnel=4.8ms | tls=TLSv1.3 | issuer=Google Trust Services
+
+4. Suggested Fix Commands
+  # Change HTTPS_PROXY scheme from https:// to http:// (if proxy listener expects HTTP CONNECT)
+  export HTTPS_PROXY="http://***:***@127.0.0.1:7890"
 ```
-
-*(Receiving HTTP `401`, `403`, or `404` without an API key confirms that DNS, TCP, TLS handshake, and HTTP routing to the provider endpoint succeeded.)*
 
 ## Privacy & Security
 
-- **No API keys required or transmitted**: Requests never read `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY`.
-- **Automatic credential redaction**: Usernames and passwords in proxy URLs are replaced with `***` in both terminal and JSON output.
-- **Run unit tests locally**: `npm test` (uses local loopback servers only).
+- **Zero API keys read**: Never reads or prints `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or tokens inside `~/.claude/settings.json` / `~/.codex/config.toml`.
+- **Automatic credential redaction**: Usernames and passwords in proxy URLs are replaced with `***` across terminal, Markdown, and JSON outputs.
+- **Local loopback unit tests**: Run `npm test` (uses local loopback HTTP, HTTP proxy, and RFC 1928 SOCKS5 servers only).
 
 ## Related Resources
 

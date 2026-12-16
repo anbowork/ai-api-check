@@ -1,10 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
-import { spawnSync } from "node:child_process";
+import net from "node:net";
+import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { auditProxyEnv, matchesNoProxy, probeEndpoint, redactUrl } from "../src/index.mjs";
+import {
+  auditCliConfigs,
+  auditProxyEnv,
+  detectShell,
+  formatMarkdownReport,
+  generateFixCommands,
+  matchesNoProxy,
+  parseCodexConfigToml,
+  parseMacScutilProxy,
+  parseWindowsRegProxy,
+  probeEndpoint,
+  redactUrl
+} from "../src/index.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = path.resolve(__dirname, "../bin/ai-api-check.mjs");
@@ -51,17 +66,124 @@ test("auditProxyEnv flags common Node.js CLI pitfalls and hides credentials", ()
   assert.equal(serialized.includes("topsecret"), false);
 });
 
-test("probeEndpoint succeeds against direct loopback server and proxy server without leaking credentials", async () => {
+test("parseWindowsRegProxy and parseMacScutilProxy extract OS proxy states", () => {
+  const winSingle = parseWindowsRegProxy(`
+HKEY_CURRENT_USER\\Software\\Microsoft\\CurrentVersion\\Internet Settings
+    ProxyEnable    REG_DWORD    0x1
+    ProxyServer    REG_SZ    127.0.0.1:7890
+    ProxyOverride    REG_SZ    localhost;127.*;<local>
+`);
+  assert.equal(winSingle.enabled, true);
+  assert.equal(winSingle.httpProxy, "http://127.0.0.1:7890");
+  assert.equal(winSingle.httpsProxy, "http://127.0.0.1:7890");
+
+  const winMulti = parseWindowsRegProxy(`
+    ProxyEnable    REG_DWORD    0x1
+    ProxyServer    REG_SZ    http=127.0.0.1:7890;https=127.0.0.1:7890;socks=127.0.0.1:7891
+`);
+  assert.equal(winMulti.enabled, true);
+  assert.equal(winMulti.socksProxy, "socks5://127.0.0.1:7891");
+
+  const macOut = parseMacScutilProxy(`
+<dictionary> {
+  HTTPEnable : 1
+  HTTPPort : 7890
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 1
+  HTTPSPort : 7890
+  HTTPSProxy : 127.0.0.1
+  SOCKSEnable : 1
+  SOCKSPort : 7891
+  SOCKSProxy : 127.0.0.1
+}
+`);
+  assert.equal(macOut.enabled, true);
+  assert.equal(macOut.httpsProxy, "http://127.0.0.1:7890");
+  assert.equal(macOut.socksProxy, "socks5://127.0.0.1:7891");
+});
+
+test("auditCliConfigs inspects ~/.claude/settings.json, ~/.codex/config.toml, and CA paths without reading secrets", () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "ai-api-check-home-"));
+  try {
+    fs.mkdirSync(path.join(tmpHome, ".claude"), { recursive: true });
+    fs.mkdirSync(path.join(tmpHome, ".codex"), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(tmpHome, ".claude", "settings.json"),
+      JSON.stringify({
+        env: {
+          ANTHROPIC_API_KEY: "sk-ant-should-never-appear",
+          HTTPS_PROXY: "http://127.0.0.1:7899"
+        }
+      })
+    );
+
+    fs.writeFileSync(
+      path.join(tmpHome, ".codex", "config.toml"),
+      [
+        'model_provider = "custom"',
+        'openai_api_key = "sk-codex-should-never-appear"',
+        "",
+        "[model_providers.custom]",
+        'base_url = "https://relay.example.com/v1"'
+      ].join("\n")
+    );
+
+    const parsedToml = parseCodexConfigToml(fs.readFileSync(path.join(tmpHome, ".codex", "config.toml"), "utf8"));
+    assert.equal(parsedToml.modelProvider, "custom");
+    assert.equal(parsedToml.baseUrl, "https://relay.example.com/v1");
+
+    const audit = auditCliConfigs({
+      homeDir: tmpHome,
+      env: {
+        HTTPS_PROXY: "http://127.0.0.1:7890",
+        NODE_EXTRA_CA_CERTS: path.join(tmpHome, "missing-ca.pem")
+      },
+      systemProxy: {
+        enabled: true,
+        source: "windows-registry",
+        httpProxy: "http://127.0.0.1:7890",
+        httpsProxy: "http://127.0.0.1:7890",
+        socksProxy: null
+      }
+    });
+
+    const codes = new Set(audit.issues.map((i) => i.code));
+    assert.equal(codes.has("CLAUDE_SETTINGS_CONFLICT"), true);
+    assert.equal(codes.has("CODEX_CONFIG_BASE_URL"), true);
+    assert.equal(codes.has("CA_CERT_MISSING"), true);
+
+    const serialized = JSON.stringify(audit);
+    assert.equal(serialized.includes("sk-ant-should-never-appear"), false);
+    assert.equal(serialized.includes("sk-codex-should-never-appear"), false);
+
+    const noShellProxy = auditCliConfigs({
+      homeDir: tmpHome,
+      env: {},
+      systemProxy: {
+        enabled: true,
+        source: "windows-registry",
+        httpProxy: "http://127.0.0.1:7890",
+        httpsProxy: "http://127.0.0.1:7890",
+        socksProxy: null
+      }
+    });
+    assert.equal(noShellProxy.issues.some((i) => i.code === "SYSTEM_PROXY_NOT_IN_SHELL"), true);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test("probeEndpoint succeeds against direct loopback, HTTP proxy, and RFC 1928 SOCKS5 proxy without leaking credentials", async () => {
   const targetServer = http.createServer((req, res) => {
     res.writeHead(401, { "Content-Type": "application/json" });
     res.end('{"error":"missing key"}');
   });
-
   await new Promise((resolve) => targetServer.listen(0, "127.0.0.1", resolve));
   const targetAddr = targetServer.address();
 
   const receivedAuth = [];
-  const proxyServer = http.createServer((req, res) => {
+  const httpProxyServer = http.createServer((req, res) => {
     receivedAuth.push(req.headers["proxy-authorization"] || "");
     const targetUrl = new URL(req.url);
     const upstream = http.request(
@@ -82,9 +204,81 @@ test("probeEndpoint succeeds against direct loopback server and proxy server wit
     });
     req.pipe(upstream);
   });
+  await new Promise((resolve) => httpProxyServer.listen(0, "127.0.0.1", resolve));
+  const httpProxyAddr = httpProxyServer.address();
 
-  await new Promise((resolve) => proxyServer.listen(0, "127.0.0.1", resolve));
-  const proxyAddr = proxyServer.address();
+  let socksSawValidAuth = false;
+  const socksServer = net.createServer((client) => {
+    let step = "greeting";
+    let buf = Buffer.alloc(0);
+    let upstream = null;
+
+    client.on("data", (chunk) => {
+      if (upstream) {
+        upstream.write(chunk);
+        return;
+      }
+      buf = Buffer.concat([buf, chunk]);
+
+      if (step === "greeting" && buf.length >= 2) {
+        const nMethods = buf[1];
+        if (buf.length < 2 + nMethods) return;
+        const methods = buf.subarray(2, 2 + nMethods);
+        buf = buf.subarray(2 + nMethods);
+        if (methods.includes(0x02)) {
+          step = "auth";
+          client.write(Buffer.from([0x05, 0x02]));
+        } else {
+          step = "connect";
+          client.write(Buffer.from([0x05, 0x00]));
+        }
+      }
+
+      if (step === "auth" && buf.length >= 2) {
+        const uLen = buf[1];
+        if (buf.length < 2 + uLen + 1) return;
+        const user = buf.subarray(2, 2 + uLen).toString("utf8");
+        const pLen = buf[2 + uLen];
+        if (buf.length < 3 + uLen + pLen) return;
+        const pass = buf.subarray(3 + uLen, 3 + uLen + pLen).toString("utf8");
+        buf = buf.subarray(3 + uLen + pLen);
+        socksSawValidAuth = user === "suser" && pass === "spass99";
+        client.write(Buffer.from([0x01, socksSawValidAuth ? 0x00 : 0x01]));
+        step = "connect";
+      }
+
+      if (step === "connect" && buf.length >= 4) {
+        const atyp = buf[3];
+        let host = "";
+        let portOffset = 0;
+        if (atyp === 0x01 && buf.length >= 10) {
+          host = `${buf[4]}.${buf[5]}.${buf[6]}.${buf[7]}`;
+          portOffset = 8;
+        } else if (atyp === 0x03 && buf.length >= 5) {
+          const hLen = buf[4];
+          if (buf.length < 5 + hLen + 2) return;
+          host = buf.subarray(5, 5 + hLen).toString("utf8");
+          portOffset = 5 + hLen;
+        } else {
+          return;
+        }
+        const port = buf.readUInt16BE(portOffset);
+        const leftover = buf.subarray(portOffset + 2);
+        buf = Buffer.alloc(0);
+        step = "tunnel";
+
+        upstream = net.createConnection({ host, port }, () => {
+          client.write(Buffer.from([0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0]));
+          if (leftover.length > 0) upstream.write(leftover);
+        });
+        upstream.on("data", (d) => client.write(d));
+        upstream.on("error", () => client.destroy());
+        client.on("close", () => upstream?.destroy());
+      }
+    });
+  });
+  await new Promise((resolve) => socksServer.listen(0, "127.0.0.1", resolve));
+  const socksAddr = socksServer.address();
 
   try {
     const directRes = await probeEndpoint({
@@ -99,18 +293,29 @@ test("probeEndpoint succeeds against direct loopback server and proxy server wit
     const proxiedRes = await probeEndpoint({
       name: "ProxiedAPI",
       url: `http://127.0.0.1:${targetAddr.port}/v1/models`,
-      proxy: `http://proxyuser:proxypass99@127.0.0.1:${proxyAddr.port}`,
+      proxy: `http://proxyuser:proxypass99@127.0.0.1:${httpProxyAddr.port}`,
       timeoutMs: 3000
     });
     assert.equal(proxiedRes.reachable, true);
     assert.equal(proxiedRes.httpStatus, 401);
     assert.equal(receivedAuth[0].startsWith("Basic "), true);
+    assert.equal(JSON.stringify(proxiedRes).includes("proxypass99"), false);
 
-    const serialized = JSON.stringify(proxiedRes);
-    assert.equal(serialized.includes("proxyuser"), false);
-    assert.equal(serialized.includes("proxypass99"), false);
+    const socksRes = await probeEndpoint({
+      name: "SocksAPI",
+      url: `http://127.0.0.1:${targetAddr.port}/v1/models`,
+      proxy: `socks5://suser:spass99@127.0.0.1:${socksAddr.port}`,
+      timeoutMs: 3000
+    });
+    assert.equal(socksRes.reachable, true);
+    assert.equal(socksRes.httpStatus, 401);
+    assert.equal(socksRes.proxyConnectMs >= 0, true);
+    assert.equal(socksSawValidAuth, true);
+    assert.equal(JSON.stringify(socksRes).includes("suser"), false);
+    assert.equal(JSON.stringify(socksRes).includes("spass99"), false);
   } finally {
-    await new Promise((resolve) => proxyServer.close(resolve));
+    await new Promise((resolve) => socksServer.close(resolve));
+    await new Promise((resolve) => httpProxyServer.close(resolve));
     await new Promise((resolve) => targetServer.close(resolve));
   }
 });
@@ -129,25 +334,54 @@ test("probeEndpoint classifies refused ports and unsupported proxy schemes", asy
   assert.equal(refused.reachable, false);
   assert.equal(refused.errorCode, "TCP_REFUSED");
 
-  const socksProbe = await probeEndpoint({
-    name: "SocksProxy",
+  const ftpProbe = await probeEndpoint({
+    name: "UnsupportedProxy",
     url: "https://api.openai.com/v1/models",
-    proxy: "socks5://127.0.0.1:1080",
+    proxy: "ftp://127.0.0.1:2121",
     timeoutMs: 2000
   });
-  assert.equal(socksProbe.reachable, false);
-  assert.equal(socksProbe.errorCode, "UNSUPPORTED_PROXY_SCHEME");
+  assert.equal(ftpProbe.reachable, false);
+  assert.equal(ftpProbe.errorCode, "UNSUPPORTED_PROXY_SCHEME");
 });
 
-test("CLI --env-only --json reports findings and exit codes accurately", () => {
-  const warnRun = spawnSync(process.execPath, [CLI_PATH, "--env-only", "--json"], {
-    env: {
-      PATH: process.env.PATH || "",
-      HTTPS_PROXY: "https://alice:verysecret@127.0.0.1:7890",
-      ALL_PROXY: "socks5://127.0.0.1:1080"
-    },
-    encoding: "utf8"
+test("generateFixCommands and formatMarkdownReport produce shell-specific commands and clean Markdown", () => {
+  assert.equal(detectShell({ SHELL: "/bin/zsh" }, "darwin"), "zsh");
+  assert.equal(detectShell({ PSModulePath: "C:\\PS" }, "win32"), "powershell");
+
+  const envAudit = auditProxyEnv({
+    HTTPS_PROXY: "https://alice:secret@127.0.0.1:7890",
+    ALL_PROXY: "socks5://127.0.0.1:1080"
   });
+  const psFixes = generateFixCommands({ envAudit, shell: "powershell", env: { HTTPS_PROXY: "https://alice:secret@127.0.0.1:7890" } });
+  const bashFixes = generateFixCommands({ envAudit, shell: "bash", env: { HTTPS_PROXY: "https://alice:secret@127.0.0.1:7890" } });
+
+  assert.equal(psFixes.some((f) => f.commands.some((c) => c.includes("$env:HTTPS_PROXY"))), true);
+  assert.equal(bashFixes.some((f) => f.commands.some((c) => c.includes("export HTTPS_PROXY="))), true);
+  assert.equal(JSON.stringify(psFixes).includes("secret"), false);
+
+  const md = formatMarkdownReport({
+    version: "0.2.0",
+    envAudit,
+    fixCommands: bashFixes,
+    envOnly: true
+  });
+  assert.equal(md.includes("@anbowork/ai-api-check"), true);
+  assert.equal(md.includes("secret"), false);
+});
+
+test("CLI --env-only --json and --markdown report findings and exit codes accurately", () => {
+  const warnRun = spawnSync(
+    process.execPath,
+    [CLI_PATH, "--env-only", "--no-system-proxy", "--no-config", "--json"],
+    {
+      env: {
+        PATH: process.env.PATH || "",
+        HTTPS_PROXY: "https://alice:verysecret@127.0.0.1:7890",
+        ALL_PROXY: "socks5://127.0.0.1:1080"
+      },
+      encoding: "utf8"
+    }
+  );
   assert.equal(warnRun.status, 0);
   const parsed = JSON.parse(warnRun.stdout);
   const codes = new Set(parsed.envAudit.issues.map((i) => i.code));
@@ -157,13 +391,32 @@ test("CLI --env-only --json reports findings and exit codes accurately", () => {
   assert.equal(warnRun.stdout.includes("alice"), false);
   assert.equal(warnRun.stdout.includes("verysecret"), false);
 
-  const errRun = spawnSync(process.execPath, [CLI_PATH, "--env-only", "--json"], {
-    env: {
-      PATH: process.env.PATH || "",
-      HTTPS_PROXY: "127.0.0.1:7890"
-    },
-    encoding: "utf8"
-  });
+  const mdRun = spawnSync(
+    process.execPath,
+    [CLI_PATH, "--env-only", "--no-system-proxy", "--no-config", "--markdown"],
+    {
+      env: {
+        PATH: process.env.PATH || "",
+        HTTPS_PROXY: "https://alice:verysecret@127.0.0.1:7890"
+      },
+      encoding: "utf8"
+    }
+  );
+  assert.equal(mdRun.status, 0);
+  assert.equal(mdRun.stdout.includes("### AI API Connectivity Diagnostic"), true);
+  assert.equal(mdRun.stdout.includes("verysecret"), false);
+
+  const errRun = spawnSync(
+    process.execPath,
+    [CLI_PATH, "--env-only", "--no-system-proxy", "--no-config", "--json"],
+    {
+      env: {
+        PATH: process.env.PATH || "",
+        HTTPS_PROXY: "127.0.0.1:7890"
+      },
+      encoding: "utf8"
+    }
+  );
   assert.equal(errRun.status, 1);
   const errParsed = JSON.parse(errRun.stdout);
   assert.equal(errParsed.envAudit.issues.some((i) => i.code === "INVALID_PROXY_URL"), true);
