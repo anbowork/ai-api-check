@@ -23,7 +23,7 @@
   },
   "scripts": {
     "start": "node bin/ai-api-check.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/ai-api-check.test.mjs"
   },
   "keywords": [
     "openai",
