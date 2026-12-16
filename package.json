@@ -1,0 +1,42 @@
+{
+  "name": "@anbowork/ai-api-check",
+  "version": "0.1.0",
+  "description": "Zero-dependency Node.js CLI to audit proxy environment variables and verify OpenAI, Anthropic, and Gemini API connectivity and handshake latency.",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "bin": {
+    "ai-api-check": "./bin/ai-api-check.mjs"
+  },
+  "scripts": {
+    "start": "node bin/ai-api-check.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "openai",
+    "anthropic",
+    "gemini",
+    "claude-code",
+    "codex",
+    "proxy",
+    "diagnostics",
+    "cli",
+    "https-proxy",
+    "ai-api"
+  ],
+  "author": "AnBoWork",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anbowork/ai-api-check.git"
+  },
+  "homepage": "https://github.com/anbowork/ai-api-check#readme",
+  "bugs": {
+    "url": "https://github.com/anbowork/ai-api-check/issues"
+  }
+}
