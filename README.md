@@ -66,6 +66,35 @@ ai-api-check
 
 ---
 
+## Node.js 编程调用
+
+除了终端命令，也可以直接作为零依赖 ESM 模块集成到自动化诊断脚本或桌面端预检中：
+
+```js
+import {
+  auditProxyEnv,
+  scanLocalProxyPorts,
+  probeEndpoint
+} from "@anbowork/ai-api-check";
+
+const envAudit = auditProxyEnv(process.env);
+const ports = await scanLocalProxyPorts();
+const probe = await probeEndpoint({
+  name: "Anthropic",
+  url: "https://api.anthropic.com/v1/messages",
+  proxy: ports[0]?.suggestedUrl || null
+});
+
+console.log({
+  issues: envAudit.issues.map((i) => i.code),
+  ports,
+  reachable: probe.reachable,
+  totalMs: probe.totalMs
+});
+```
+
+---
+
 ## 它解决什么问题
 
 - **系统代理未同步终端** — 自动读取 Windows 注册表 / macOS `scutil` 代理设置与本机常见代理软件端口，对照终端环境变量生成当前 Shell 修复命令。
@@ -88,8 +117,8 @@ npx @anbowork/ai-api-check --all
 npx @anbowork/ai-api-check --markdown
 
 # 显式指定 HTTP CONNECT 或 SOCKS5 代理端口实测
-npx @anbowork/ai-api-check --proxy http://127.0.0.1:7897
-npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:10808
+npx @anbowork/ai-api-check --proxy "http://127.0.0.1:7897"
+npx @anbowork/ai-api-check --proxy "socks5://127.0.0.1:10808"
 ```
 
 - `--env-only` — 仅审计环境变量、系统代理与 Claude/Codex 配置（默认关闭）
@@ -106,10 +135,10 @@ npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:10808
 - `--no-color` — 关闭终端 ANSI 彩色高亮（管道/CI 下自动关闭）
 
 <details>
-<summary>点击查看终端输出示例（v0.3.1）</summary>
+<summary>点击查看终端输出示例（v0.3.2）</summary>
 
 ```text
-ai-api-check v0.3.1
+ai-api-check v0.3.2
 ===================
 
 1. Proxy & AI Environment Audit

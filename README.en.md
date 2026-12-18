@@ -66,6 +66,35 @@ ai-api-check
 
 ---
 
+## Programmatic API
+
+Import `@anbowork/ai-api-check` as a zero-dependency ESM module for preflight checks in scripts or desktop apps:
+
+```js
+import {
+  auditProxyEnv,
+  scanLocalProxyPorts,
+  probeEndpoint
+} from "@anbowork/ai-api-check";
+
+const envAudit = auditProxyEnv(process.env);
+const ports = await scanLocalProxyPorts();
+const probe = await probeEndpoint({
+  name: "Anthropic",
+  url: "https://api.anthropic.com/v1/messages",
+  proxy: ports[0]?.suggestedUrl || null
+});
+
+console.log({
+  issues: envAudit.issues.map((i) => i.code),
+  ports,
+  reachable: probe.reachable,
+  totalMs: probe.totalMs
+});
+```
+
+---
+
 ## What It Diagnoses
 
 - **OS proxy & local port mismatch** — Reads Windows Registry / macOS `scutil` settings and scans active local proxy ports when shell env vars are missing.
@@ -88,8 +117,8 @@ npx @anbowork/ai-api-check --all
 npx @anbowork/ai-api-check --markdown
 
 # Probe explicitly via HTTP CONNECT or SOCKS5 proxy
-npx @anbowork/ai-api-check --proxy http://127.0.0.1:7897
-npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:10808
+npx @anbowork/ai-api-check --proxy "http://127.0.0.1:7897"
+npx @anbowork/ai-api-check --proxy "socks5://127.0.0.1:10808"
 ```
 
 - `--env-only` — Only inspect env vars, OS proxy, and CLI config files (default: `false`)
@@ -106,10 +135,10 @@ npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:10808
 - `--no-color` — Disable ANSI color output (auto-disabled in pipes / `NO_COLOR`)
 
 <details>
-<summary>View example terminal output (v0.3.1)</summary>
+<summary>View example terminal output (v0.3.2)</summary>
 
 ```text
-ai-api-check v0.3.1
+ai-api-check v0.3.2
 ===================
 
 1. Proxy & AI Environment Audit
