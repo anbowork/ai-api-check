@@ -1,6 +1,6 @@
 # ai-api-check
 
-[绠€浣撲腑鏂嘳(./README.zh.md)
+[简体中文](./README.md)
 
 Zero-dependency Node.js CLI to diagnose why **Claude Code**, **Codex**, or other Node.js AI CLIs fail even when your browser or `curl` works.
 
@@ -105,14 +105,14 @@ ai-api-check v0.2.1
 
 After verifying your local terminal proxy with `ai-api-check`, you can inspect your exit IP and proxy health directly in the browser using [AnBo Network Tools](https://www.anbolink.com/tools):
 
-- [AI Supported Regions Matrix](https://www.anbolink.com/tools/ai-supported-regions) 鈥?compare official supported regions for Claude, ChatGPT, Gemini, and Grok
-- [Claude / GPT / Gemini IP Check](https://www.anbolink.com/tools/claude-ip-check) 鈥?check whether your exit IP passes regional eligibility and inspect ASN / IP type
-- [Batch HTTP & SOCKS5 Proxy Checker](https://www.anbolink.com/tools/socks5-proxy-test) 鈥?test up to 20 proxies with latency metrics
-- [DNS & WebRTC Leak Test](https://www.anbolink.com/tools/dns-leak) 鈥?verify your DNS resolvers and public IP alignment
+- [AI Supported Regions Matrix](https://www.anbolink.com/tools/ai-supported-regions) — compare official supported regions for Claude, ChatGPT, Gemini, and Grok
+- [Claude / GPT / Gemini IP Check](https://www.anbolink.com/tools/claude-ip-check) — check whether your exit IP passes regional eligibility and inspect ASN / IP type
+- [Batch HTTP & SOCKS5 Proxy Checker](https://www.anbolink.com/tools/socks5-proxy-test) — test up to 20 proxies with latency metrics
+- [DNS & WebRTC Leak Test](https://www.anbolink.com/tools/dns-leak) — verify your DNS resolvers and public IP alignment
 
 ## Related Resources
 
-Maintained by [AnBoWork](https://www.anbowork.com) 鈥?a cross-platform desktop AI workspace unifying official AI subscriptions, API relay, independent sessions, and consistent residential IP exits without manual local proxy configuration:
+Maintained by [AnBoWork](https://www.anbowork.com) — a cross-platform desktop AI workspace unifying official AI subscriptions, API relay, independent sessions, and consistent residential IP exits without manual local proxy configuration:
 
 - [AnBoWork Desktop Workspace](https://www.anbowork.com)
 - [Claude Code Desktop GUI](https://www.anbowork.com/claude-code-gui)
