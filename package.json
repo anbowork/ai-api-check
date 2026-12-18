@@ -1,7 +1,7 @@
 {
   "name": "@anbowork/ai-api-check",
   "version": "0.2.1",
-  "description": "Zero-dependency Node.js CLI to audit proxy env conflicts, OS system proxy, Claude/Codex configs, and direct vs HTTP/SOCKS5 connectivity to OpenAI, Anthropic, and Gemini APIs.",
+  "description": "零依赖 Node.js 诊断 CLI：排查代理环境变量冲突、系统代理、Claude/Codex 配置及 OpenAI/Anthropic/Gemini API 连通性。",
   "type": "module",
   "main": "./src/index.mjs",
   "exports": {
@@ -14,7 +14,7 @@
     "bin/",
     "src/",
     "README.md",
-    "README.zh.md",
+    "README.en.md",
     "LICENSE"
   ],
   "publishConfig": {
