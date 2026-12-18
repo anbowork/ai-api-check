@@ -43,11 +43,11 @@ ai-api-check
 
 | 排查场景 | 根因定位与处理方式 |
 |---|---|
-| **系统代理未同步** | 读取 Windows 注册表 / macOS `scutil` 代理设置，对照终端环境变量 |
-| **SOCKS5 兼容性** | `ALL_PROXY=socks5://` 不被 Node `fetch` 原生识别，内置 RFC 1928 探针与 HTTP `CONNECT` 同屏对比 |
-| **协议头误配** | 标出 `HTTPS_PROXY=https://` 导致的 TLS 握手失败，直接生成当前 Shell 修复命令 |
-| **本地配置冲突** | 审计 `NO_PROXY` 漏配 `localhost,127.0.0.1`、大小写变量冲突与 `~/.claude` / `~/.codex` 配置 |
-| **自定义证书校验** | 检查 `NODE_EXTRA_CA_CERTS` / `SSL_CERT_FILE` 指向的证书文件是否存在 |
+| `系统代理` | 读取 Windows 注册表 / macOS `scutil` 代理设置，对照终端环境变量 |
+| `SOCKS5` | `ALL_PROXY=socks5://` 不被 Node `fetch` 原生识别，内置 RFC 1928 探针与 HTTP `CONNECT` 同屏对比 |
+| `协议误配` | 标出 `HTTPS_PROXY=https://` 导致的 TLS 握手失败，直接生成当前 Shell 修复命令 |
+| `配置冲突` | 审计 `NO_PROXY` 漏配 `localhost,127.0.0.1`、大小写变量冲突与 `~/.claude` / `~/.codex` 配置 |
+| `证书校验` | 检查 `NODE_EXTRA_CA_CERTS` / `SSL_CERT_FILE` 指向的证书文件是否存在 |
 
 ---
 
@@ -71,20 +71,20 @@ npx @anbowork/ai-api-check --json
 | 参数 | 说明 |
 |---|---|
 | `--env-only` | 仅审计环境变量、系统代理与 Claude/Codex 配置（默认关闭） |
-| `--url <url>` | 探测自定义 API 地址，可多次传入覆盖默认目标（默认 Anthropic / OpenAI / Gemini） |
-| `--proxy <url>` | 通过指定 `http://`、`https://` 或 `socks5://` 代理实测（默认读取环境） |
+| `--url` | 传入 `<url>` 探测自定义 API 地址，可多次传入覆盖默认目标（默认 Anthropic / OpenAI / Gemini） |
+| `--proxy` | 传入 `<url>` 通过指定 `http://`、`https://` 或 `socks5://` 代理实测（默认读取环境） |
 | `--direct-only` | 跳过代理 A/B 对比，仅测直连（默认关闭） |
 | `--no-system-proxy` | 跳过 Windows 注册表 / macOS `scutil` 系统代理检测（默认关闭） |
 | `--no-config` | 跳过 `~/.claude/settings.json` 与 `~/.codex/config.toml` 审计（默认关闭） |
-| `--timeout <ms>` | 单目标超时毫秒数（默认 `8000`） |
-| `--markdown`, `--md` | 输出脱敏 Markdown 排错报告（默认关闭） |
+| `--timeout` | 传入 `<ms>` 设置单目标超时毫秒数（默认 `8000`） |
+| `--markdown` | 别名 `--md`，输出脱敏 Markdown 排错报告（默认关闭） |
 | `--json` | 输出 JSON 结构化数据（默认关闭） |
 
 <details>
 <summary>点击查看终端输出示例（模拟数据）</summary>
 
 ```text
-ai-api-check v0.2.3
+ai-api-check v0.2.4
 ===================
 
 1. Proxy & AI Environment Audit
@@ -125,16 +125,14 @@ ai-api-check v0.2.3
 
 本项目由 **[AnBoWork](https://www.anbowork.com/zh)** 开源维护。如果你希望免除繁琐的本地环境变量与代理维护，直接使用集成原厂 AI 订阅、API 中转与固定住宅 IP 出口的桌面工作台，或使用浏览器在线辅助诊断：
 
-| 产品 / 工具 | 适用场景 |
-|---|---|
-| **[Claude Code 安装报错诊断](https://www.anbowork.com/tools/claude-code-install-fix)** | 粘贴终端报错原文，一键定位原因与修复步骤 |
-| **[AnBoWork 桌面工作台](https://www.anbowork.com/zh)** | 统一管理 Claude、Codex 与 AI 订阅及独立会话环境 |
-| **[Claude Code 桌面端](https://www.anbowork.com/zh/claude-code-gui)** | 图形化使用 Claude Code，免除命令行代理变量冲突 |
-| **[Codex API 中转方案](https://www.anbowork.com/zh/codex-relay)** | 稳定接入 Codex / OpenAI API |
-| **[Claude 固定住宅 IP 方案](https://www.anbowork.com/zh/claude-fixed-ip)** | 独立住宅 IP 出口与一致性对齐 |
-| **[AnBoLink 独享住宅与家宽 IP](https://www.anbolink.com/zh/residential-ip)** | 面向自带订阅/API 账号的重度 AI 用户，提供独享 ISP 住宅 IP 与代理 |
-| **[AI CLI 在线排查配套页](https://www.anbolink.com/tools/ai-api-check)** | 浏览器一键查当前出口 IP、ASN 与 AI 支持地区 |
-| **[AI 服务支持地区总表](https://www.anbolink.com/tools/ai-supported-regions)** | 一屏对比 Claude、ChatGPT、Gemini、Grok 开放国家 |
+- **[Claude Code 安装报错诊断](https://www.anbowork.com/tools/claude-code-install-fix)** — 粘贴终端报错原文，一键定位原因与修复步骤
+- **[AnBoWork 桌面工作台](https://www.anbowork.com/zh)** — 统一管理 Claude、Codex 与 AI 订阅及独立会话环境
+- **[Claude Code 桌面端](https://www.anbowork.com/zh/claude-code-gui)** — 图形化使用 Claude Code，免除命令行代理变量冲突
+- **[Codex API 中转方案](https://www.anbowork.com/zh/codex-relay)** — 稳定接入 Codex / OpenAI API
+- **[Claude 固定住宅 IP 方案](https://www.anbowork.com/zh/claude-fixed-ip)** — 独立住宅 IP 出口与一致性对齐
+- **[AnBoLink 独享住宅与家宽 IP](https://www.anbolink.com/zh/residential-ip)** — 面向自带订阅/API 账号的重度 AI 用户，提供独享 ISP 住宅 IP 与代理
+- **[AI CLI 在线排查配套页](https://www.anbolink.com/tools/ai-api-check)** — 浏览器一键查当前出口 IP、ASN 与 AI 支持地区
+- **[AI 服务支持地区总表](https://www.anbolink.com/tools/ai-supported-regions)** — 一屏对比 Claude、ChatGPT、Gemini、Grok 开放国家
 
 ---
 
