@@ -42,16 +42,24 @@
 
 ## Quick Start
 
-Run directly with zero setup or repository cloning:
+Run directly with zero setup to probe the 5 flagship overseas AI labs (Anthropic, OpenAI, Gemini, xAI (Grok), Meta AI):
 
 ```bash
 npx @anbowork/ai-api-check
 ```
 
-Probe all 7 major AI & developer endpoints at once (`--all`):
+Probe all **24 mainstream overseas AI & developer endpoints** at once (`--all`):
 
 ```bash
 npx @anbowork/ai-api-check --all
+```
+
+Filter by provider ID, alias (`twitter`, `fb`, `grok`, `hf`, etc.), or category:
+
+```bash
+npx @anbowork/ai-api-check --provider twitter,fb
+npx @anbowork/ai-api-check --provider foundation
+npx @anbowork/ai-api-check --list-providers
 ```
 
 <p align="center">
@@ -105,14 +113,33 @@ console.log({
 
 ---
 
+## Supported AI Providers (24 Built-in Endpoints)
+
+| Category | Providers (ID / Common Aliases) | Endpoint Scope |
+|---|---|---|
+| **Foundation Labs** (`foundation`) | `anthropic` (`claude`) · `openai` (`chatgpt`, `gpt`, `codex`) · `gemini` (`google`) · `xai` (`grok`, `twitter`, `x`) · `meta` (`fb`, `facebook`, `llama`) · `mistral` · `cohere` · `perplexity` (`pplx`) · `deepseek` | Official API endpoints (first 5 included by default) |
+| **Inference & Routers** (`inference`) | `openrouter` (`or`) · `groq` · `together` · `fireworks` · `cerebras` · `deepinfra` · `huggingface` (`hf`) · `github-models` · `poe` | OpenAI-compatible / official router endpoints |
+| **Multimodal & Audio/Video** (`multimodal`) | `replicate` · `elevenlabs` (`11labs`) · `stability` (`sd`) · `runway` | Official REST API endpoints |
+| **Cloud & Dev Platforms** (`cloud` / `dev`) | `bedrock` (`aws`) · `github` (`gh`) | AWS Bedrock / GitHub API |
+
+> Run `npx @anbowork/ai-api-check --list-providers` to inspect every built-in endpoint URL and alias.
+
+---
+
 ## Common Commands
 
 ```bash
 # Audit env vars, OS proxy, and CLI configs only (no network requests)
 npx @anbowork/ai-api-check --env-only
 
-# Probe 7 AI & developer endpoints (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, xAI, GitHub)
+# Probe xAI (Twitter/Grok) and Meta AI (Facebook) only
+npx @anbowork/ai-api-check --provider twitter,fb
+
+# Probe all 24 mainstream overseas AI & developer endpoints
 npx @anbowork/ai-api-check --all
+
+# List all built-in AI providers, aliases, and categories
+npx @anbowork/ai-api-check --list-providers
 
 # Generate a redacted Markdown report for GitHub Issues
 npx @anbowork/ai-api-check --markdown
@@ -123,7 +150,9 @@ npx @anbowork/ai-api-check --proxy "socks5://127.0.0.1:10808"
 ```
 
 - `--env-only` — Only inspect env vars, OS proxy, and CLI config files (default: `false`)
-- `--all` — Probe 7 extended endpoints (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, xAI, GitHub)
+- `--all` — Probe all 24 mainstream overseas AI & developer endpoints
+- `-p, --provider <id>` — Filter targets by provider ID, alias (e.g. `twitter,fb`, `grok,mistral,groq`), or category (`foundation`, `inference`, `multimodal`, `cloud`, `dev`); repeatable
+- `--list-providers` — List all built-in AI providers, aliases, and endpoint URLs (supports `--json`)
 - `--url <url>` — Probe a custom endpoint, repeatable (overrides default targets)
 - `--proxy <url>` — Probe via explicit `http://`, `https://`, or `socks5://` proxy
 - `--direct-only` — Skip proxy A/B checks and run direct probes only (default: `false`)

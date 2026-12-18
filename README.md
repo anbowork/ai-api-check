@@ -42,16 +42,24 @@
 
 ## 3 秒快速开始
 
-无需克隆仓库或安装任何依赖，直接在终端运行：
+默认直测 5 大海外旗舰 AI 实验室（Anthropic / OpenAI / Gemini / xAI (Grok) / Meta AI），无需克隆仓库或安装任何依赖：
 
 ```bash
 npx @anbowork/ai-api-check
 ```
 
-一次探测 7 大主流 AI 与开发端点（Anthropic、OpenAI、Gemini、OpenRouter、DeepSeek、xAI、GitHub）：
+一次探测全部 **24 个主流海外 AI 与开发端点**（`--all`）：
 
 ```bash
 npx @anbowork/ai-api-check --all
+```
+
+按名称、别名或分类精准探测（支持 `twitter`、`fb`、`grok`、`hf` 等别名）：
+
+```bash
+npx @anbowork/ai-api-check --provider twitter,fb
+npx @anbowork/ai-api-check --provider foundation
+npx @anbowork/ai-api-check --list-providers
 ```
 
 <p align="center">
@@ -105,14 +113,33 @@ console.log({
 
 ---
 
+## 支持的海外主流 AI 厂商（24 个内置端点）
+
+| 分类 | 厂商（ID / 常用别名） | 探测端点 |
+|---|---|---|
+| **基础大模型** (`foundation`) | `anthropic` (`claude`) · `openai` (`chatgpt`, `gpt`, `codex`) · `gemini` (`google`) · `xai` (`grok`, `twitter`, `x`) · `meta` (`fb`, `facebook`, `llama`) · `mistral` · `cohere` · `perplexity` (`pplx`) · `deepseek` | 官方 API Endpoint（默认包含前 5 家海外旗舰厂商） |
+| **高速推理与路由** (`inference`) | `openrouter` (`or`) · `groq` · `together` · `fireworks` · `cerebras` · `deepinfra` · `huggingface` (`hf`) · `github-models` · `poe` | OpenAI 兼容 / 官方路由端点 |
+| **多模态与音视频** (`multimodal`) | `replicate` · `elevenlabs` (`11labs`) · `stability` (`sd`) · `runway` | 官方 REST API 端点 |
+| **云厂商与开发平台** (`cloud` / `dev`) | `bedrock` (`aws`) · `github` (`gh`) | AWS Bedrock / GitHub API |
+
+> 运行 `npx @anbowork/ai-api-check --list-providers` 可查看完整端点 URL 与全部别名。
+
+---
+
 ## 常用参数速查
 
 ```bash
 # 仅审计环境变量与本地配置（不发网络请求）
 npx @anbowork/ai-api-check --env-only
 
-# 一键实测 7 大 AI 厂商与 GitHub API 连通性
+# 仅探测推特 xAI (Grok) 与 Meta AI (Facebook)
+npx @anbowork/ai-api-check --provider twitter,fb
+
+# 一键实测全部 24 个主流海外 AI 与开发端点
 npx @anbowork/ai-api-check --all
+
+# 查看所有内置支持的 AI 厂商、别名与分类
+npx @anbowork/ai-api-check --list-providers
 
 # 生成已脱敏的 GitHub Issue Markdown 诊断报告
 npx @anbowork/ai-api-check --markdown
@@ -123,7 +150,9 @@ npx @anbowork/ai-api-check --proxy "socks5://127.0.0.1:10808"
 ```
 
 - `--env-only` — 仅审计环境变量、系统代理与 Claude/Codex 配置（默认关闭）
-- `--all` — 探测 7 个扩展端点（Anthropic / OpenAI / Gemini / OpenRouter / DeepSeek / xAI / GitHub）
+- `--all` — 探测全部 24 个主流海外 AI 与开发端点
+- `-p, --provider <id>` — 按厂商 ID、别名（如 `twitter,fb`、`grok,mistral,groq`）或分类（`foundation`、`inference`、`multimodal`、`cloud`、`dev`）筛选探测，可重复传入
+- `--list-providers` — 列出所有内置 AI 厂商、别名与端点 URL（支持 `--json`）
 - `--url <url>` — 探测自定义 API 地址，可多次传入覆盖默认目标
 - `--proxy <url>` — 通过指定 `http://`、`https://` 或 `socks5://` 代理实测（默认自动对比直连与环境/系统代理）
 - `--direct-only` — 跳过代理 A/B 对比，仅测直连（默认关闭）

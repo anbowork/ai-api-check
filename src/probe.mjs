@@ -4,19 +4,7 @@ import tls from "node:tls";
 import { performance } from "node:perf_hooks";
 import { matchesNoProxy, redactUrl } from "./env.mjs";
 
-export const DEFAULT_TARGETS = [
-  { name: "Anthropic", url: "https://api.anthropic.com/v1/messages" },
-  { name: "OpenAI", url: "https://api.openai.com/v1/models" },
-  { name: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta/models" }
-];
-
-export const EXTENDED_TARGETS = [
-  ...DEFAULT_TARGETS,
-  { name: "OpenRouter", url: "https://openrouter.ai/api/v1/models" },
-  { name: "DeepSeek", url: "https://api.deepseek.com/v1/models" },
-  { name: "xAI", url: "https://api.x.ai/v1/models" },
-  { name: "GitHub", url: "https://api.github.com/zen" }
-];
+export { DEFAULT_TARGETS, EXTENDED_TARGETS } from "./providers.mjs";
 
 const SUSPICIOUS_ISSUER_PATTERNS = [
   "zscaler",

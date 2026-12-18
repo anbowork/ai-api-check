@@ -8,12 +8,16 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
+  DEFAULT_TARGETS,
   EXTENDED_TARGETS,
+  PROVIDERS,
+  PROVIDER_CATEGORIES,
   auditCliConfigs,
   auditProxyEnv,
   detectShell,
   detectSuspiciousIssuer,
   formatMarkdownReport,
+  formatProviderList,
   formatReport,
   generateFixCommands,
   isFakeIp,
@@ -23,6 +27,7 @@ import {
   parseWindowsRegProxy,
   probeEndpoint,
   redactUrl,
+  resolveProviderTargets,
   scanLocalProxyPorts
 } from "../src/index.mjs";
 
@@ -475,8 +480,22 @@ test("isFakeIp and detectSuspiciousIssuer identify TUN Fake-IPs and MITM proxy c
   assert.equal(detectSuspiciousIssuer("DigiCert Global G2 TLS RSA SHA256 2020 CA1"), null);
 });
 
-test("EXTENDED_TARGETS includes 7 providers and formatReport renders ANSI colors and Verdict when enabled", () => {
-  assert.equal(EXTENDED_TARGETS.length, 7);
+test("DEFAULT_TARGETS and EXTENDED_TARGETS cover 5 flagship and 24 mainstream overseas AI providers", () => {
+  assert.equal(DEFAULT_TARGETS.length, 5);
+  assert.deepEqual(
+    DEFAULT_TARGETS.map((p) => p.id),
+    ["anthropic", "openai", "gemini", "xai", "meta"]
+  );
+  assert.equal(EXTENDED_TARGETS.length, 24);
+  assert.equal(PROVIDERS.length, 24);
+
+  const ids = new Set(PROVIDERS.map((p) => p.id));
+  assert.equal(ids.size, 24);
+  for (const p of PROVIDERS) {
+    assert.equal(p.url.startsWith("https://"), true);
+    assert.equal(PROVIDER_CATEGORIES.includes(p.category), true);
+  }
+
   const envAudit = auditProxyEnv({});
   const colored = formatReport({
     envAudit,
@@ -507,4 +526,79 @@ test("EXTENDED_TARGETS includes 7 providers and formatReport renders ANSI colors
   assert.equal(stripped.includes("fake-ip=198.18.0.2"), true);
   assert.equal(stripped.includes("mitm-cert=charles"), true);
   assert.equal(stripped.includes("Verdict: HEALTHY"), true);
+});
+
+test("resolveProviderTargets resolves IDs, aliases, display names, categories, and rejects unknown tokens", () => {
+  const twitterFb = resolveProviderTargets("twitter,fb");
+  assert.deepEqual(twitterFb.map((p) => p.id), ["xai", "meta"]);
+
+  const aliased = resolveProviderTargets(["grok,hf,11labs", "xAI (Grok)"]);
+  assert.deepEqual(aliased.map((p) => p.id), ["xai", "huggingface", "elevenlabs"]);
+
+  const multimodal = resolveProviderTargets("multimodal");
+  assert.deepEqual(multimodal.map((p) => p.id), ["replicate", "elevenlabs", "stability", "runway"]);
+
+  const foundation = resolveProviderTargets("foundation");
+  assert.equal(foundation.length >= 8, true);
+  assert.equal(foundation.every((p) => p.category === "foundation"), true);
+
+  assert.equal(resolveProviderTargets("all").length, 24);
+  assert.equal(resolveProviderTargets("default").length, 5);
+
+  assert.throws(
+    () => resolveProviderTargets("xai,nonexistent-ai"),
+    (err) => err.code === "UNKNOWN_PROVIDER" && err.message.includes("nonexistent-ai")
+  );
+});
+
+test("auditProxyEnv detects expanded overseas AI custom base URL environment variables", () => {
+  const report = auditProxyEnv({
+    XAI_BASE_URL: "https://xai-proxy.example.com/v1",
+    META_AI_BASE_URL: "https://meta-proxy.example.com/v1",
+    HF_ENDPOINT: "https://hf-mirror.example.com",
+    GOOGLE_GEMINI_BASE_URL: "https://gemini-proxy.example.com"
+  });
+
+  const infoVars = new Set(
+    report.issues.filter((i) => i.code === "CUSTOM_BASE_URL_INFO").map((i) => i.variable)
+  );
+  assert.equal(infoVars.has("XAI_BASE_URL"), true);
+  assert.equal(infoVars.has("META_AI_BASE_URL"), true);
+  assert.equal(infoVars.has("HF_ENDPOINT"), true);
+  assert.equal(infoVars.has("GOOGLE_GEMINI_BASE_URL"), true);
+});
+
+test("formatProviderList and CLI provider flags work accurately", () => {
+  const listText = formatProviderList({ version: "0.3.3", providers: PROVIDERS, color: false });
+  assert.equal(listText.includes("Supported AI Providers (24)"), true);
+  assert.equal(listText.includes("xAI (Grok)"), true);
+  assert.equal(listText.includes("Meta AI"), true);
+  assert.equal(listText.includes("twitter"), true);
+  assert.equal(listText.includes("fb"), true);
+
+  const listRun = spawnSync(process.execPath, [CLI_PATH, "--list-providers"], { encoding: "utf8" });
+  assert.equal(listRun.status, 0);
+  assert.equal(listRun.stdout.includes("Supported AI Providers (24)"), true);
+
+  const listJsonRun = spawnSync(process.execPath, [CLI_PATH, "--list-providers", "--json"], {
+    encoding: "utf8"
+  });
+  assert.equal(listJsonRun.status, 0);
+  const listParsed = JSON.parse(listJsonRun.stdout);
+  assert.equal(listParsed.providers.length, 24);
+
+  const providerEnvOnlyRun = spawnSync(
+    process.execPath,
+    [CLI_PATH, "--provider", "twitter,fb", "--env-only", "--no-system-proxy", "--no-config", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(providerEnvOnlyRun.status, 0);
+
+  const badProviderRun = spawnSync(
+    process.execPath,
+    [CLI_PATH, "--provider", "unknown-ai", "--env-only"],
+    { encoding: "utf8" }
+  );
+  assert.equal(badProviderRun.status, 2);
+  assert.equal(badProviderRun.stderr.includes("Unknown provider"), true);
 });

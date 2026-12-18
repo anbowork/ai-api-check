@@ -2,6 +2,11 @@ export { auditProxyEnv, matchesNoProxy, redactUrl } from "./env.mjs";
 export {
   DEFAULT_TARGETS,
   EXTENDED_TARGETS,
+  PROVIDERS,
+  PROVIDER_CATEGORIES,
+  resolveProviderTargets
+} from "./providers.mjs";
+export {
   detectSuspiciousIssuer,
   isFakeIp,
   probeEndpoint,
@@ -12,4 +17,4 @@ export { detectSystemProxy, parseMacScutilProxy, parseWindowsRegProxy } from "./
 export { KNOWN_LOCAL_PROXY_PORTS, scanLocalProxyPorts } from "./local-ports.mjs";
 export { auditCliConfigs, parseCodexConfigToml } from "./configs.mjs";
 export { detectShell, generateFixCommands } from "./fix.mjs";
-export { formatMarkdownReport, formatReport } from "./format.mjs";
+export { formatMarkdownReport, formatProviderList, formatReport } from "./format.mjs";

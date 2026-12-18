@@ -5,13 +5,16 @@ import {
   auditProxyEnv,
   DEFAULT_TARGETS,
   EXTENDED_TARGETS,
+  PROVIDERS,
   detectShell,
   detectSystemProxy,
   formatMarkdownReport,
+  formatProviderList,
   formatReport,
   generateFixCommands,
   probeEndpoint,
   resolveAutoProxy,
+  resolveProviderTargets,
   scanLocalProxyPorts,
   shouldBypassProxy
 } from "../src/index.mjs";
@@ -30,7 +33,9 @@ Usage:
 
 Options:
   --env-only          Audit environment and configs without network probes
-  --all               Probe extended AI providers (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, xAI, GitHub)
+  --all               Probe all 24 mainstream overseas AI & developer endpoints
+  -p, --provider <id> Probe specific provider IDs, aliases (e.g. twitter,fb,grok), or categories (repeatable)
+  --list-providers    List all built-in AI providers, aliases, and categories
   --url <url>         Probe a custom URL (repeatable; replaces default targets)
   --proxy <url>       Force probing via a specific HTTP CONNECT or SOCKS5 proxy
   --direct-only       Only run direct probes (skip auto-detected proxy A/B check)
@@ -50,6 +55,8 @@ function parseArgs(argv) {
   const opts = {
     envOnly: false,
     all: false,
+    providers: [],
+    listProviders: false,
     urls: [],
     proxy: null,
     directOnly: false,
@@ -70,6 +77,12 @@ function parseArgs(argv) {
       opts.envOnly = true;
     } else if (arg === "--all") {
       opts.all = true;
+    } else if (arg === "--list-providers") {
+      opts.listProviders = true;
+    } else if (arg === "-p" || arg === "--provider" || arg === "--providers") {
+      const next = argv[++i];
+      if (!next) throw new Error(`Missing value for ${arg}`);
+      opts.providers.push(next);
     } else if (arg === "--direct-only") {
       opts.directOnly = true;
     } else if (arg === "--no-system-proxy") {
@@ -131,6 +144,27 @@ async function main() {
     return;
   }
 
+  let selectedProviders = [];
+  if (opts.providers.length > 0) {
+    try {
+      selectedProviders = resolveProviderTargets(opts.providers);
+    } catch (err) {
+      console.error(`Error: ${err.message}`);
+      process.exitCode = 2;
+      return;
+    }
+  }
+
+  if (opts.listProviders) {
+    if (opts.json) {
+      console.log(JSON.stringify({ version: pkg.version, providers: PROVIDERS }, null, 2));
+    } else {
+      const useColor = Boolean(process.stdout.isTTY) && !opts.noColor && !("NO_COLOR" in process.env);
+      process.stdout.write(formatProviderList({ version: pkg.version, providers: PROVIDERS, color: useColor }));
+    }
+    return;
+  }
+
   const envAudit = auditProxyEnv(process.env);
   const [systemProxy, localProxies] = await Promise.all([
     opts.noSystemProxy ? Promise.resolve(null) : detectSystemProxy(),
@@ -152,16 +186,24 @@ async function main() {
 
   let probes = [];
   if (!opts.envOnly) {
-    const defaultList = opts.all ? EXTENDED_TARGETS : DEFAULT_TARGETS;
-    const targets = opts.urls.length > 0
-      ? opts.urls.map((url) => {
-          try {
-            return { name: new URL(url).hostname, url };
-          } catch {
-            return { name: url, url };
-          }
-        })
-      : defaultList;
+    const customUrlTargets = opts.urls.map((url) => {
+      try {
+        return { name: new URL(url).hostname, url };
+      } catch {
+        return { name: url, url };
+      }
+    });
+
+    let targets;
+    if (selectedProviders.length > 0) {
+      targets = [...selectedProviders, ...customUrlTargets];
+    } else if (customUrlTargets.length > 0) {
+      targets = customUrlTargets;
+    } else if (opts.all) {
+      targets = EXTENDED_TARGETS;
+    } else {
+      targets = DEFAULT_TARGETS;
+    }
 
     if (opts.proxy) {
       probes = await Promise.all(
