@@ -65,7 +65,7 @@ npx @anbowork/ai-api-check --json
 ## 示例输出（模拟）
 
 ```text
-ai-api-check v0.2.0
+ai-api-check v0.2.1
 ===================
 
 1. Proxy & AI Environment Audit
@@ -100,6 +100,15 @@ ai-api-check v0.2.0
 - **绝不触碰 API 密钥**：不会读取或输出 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`，以及 `~/.claude/settings.json` / `~/.codex/config.toml` 中的任何密钥字段。
 - **代理账密自动脱敏**：终端文本、Markdown 报告与 JSON 输出均会把代理 URL 中的用户名和密码替换为 `***`。
 - **本地单元测试**：运行 `npm test`（全部基于本机回环 HTTP、HTTP 代理与 RFC 1928 SOCKS5 服务端，不依赖外网）。
+
+## 配套免费网页版诊断工具（免登录）
+
+用 `ai-api-check` 排完本地终端代理后，如果需要继续检查出口 IP 是否在 AI 支持地区、是否存在 DNS/WebRTC 泄漏，或批量测试代理连通性，可以直接使用 [AnBo 免费网络工具箱](https://www.anbolink.com/zh/tools)：
+
+- [主流 AI 服务支持地区对照表](https://www.anbolink.com/zh/tools/ai-supported-regions) — 一屏对比 Claude、ChatGPT、Gemini、Grok 的官方支持国家与地区
+- [AI 出口 IP 与 ASN 检测](https://www.anbolink.com/zh/tools/claude-ip-check) — 检测当前出口 IP 类型、ASN 与地区合规性
+- [SOCKS5 / HTTP 代理批量检测](https://www.anbolink.com/zh/tools/socks5-proxy-test) — 一次批量测 20 条代理连通性与延迟
+- [DNS 与 WebRTC 泄漏检测](https://www.anbolink.com/zh/tools/dns-leak) — 核对当前解析 DNS 与真实出口是否一致
 
 ## 相关资源
 

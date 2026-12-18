@@ -65,7 +65,7 @@ npx @anbowork/ai-api-check --json
 ## Example Output (Simulated)
 
 ```text
-ai-api-check v0.2.0
+ai-api-check v0.2.1
 ===================
 
 1. Proxy & AI Environment Audit
@@ -100,6 +100,15 @@ ai-api-check v0.2.0
 - **Zero API keys read**: Never reads or prints `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or tokens inside `~/.claude/settings.json` / `~/.codex/config.toml`.
 - **Automatic credential redaction**: Usernames and passwords in proxy URLs are replaced with `***` across terminal, Markdown, and JSON outputs.
 - **Local loopback unit tests**: Run `npm test` (uses local loopback HTTP, HTTP proxy, and RFC 1928 SOCKS5 servers only).
+
+## Browser Companion Tools (Free, No Login)
+
+After verifying your local terminal proxy with `ai-api-check`, you can inspect your exit IP and proxy health directly in the browser using [AnBo Network Tools](https://www.anbolink.com/tools):
+
+- [AI Supported Regions Matrix](https://www.anbolink.com/tools/ai-supported-regions) — compare official supported regions for Claude, ChatGPT, Gemini, and Grok
+- [Claude / GPT / Gemini IP Check](https://www.anbolink.com/tools/claude-ip-check) — check whether your exit IP passes regional eligibility and inspect ASN / IP type
+- [Batch HTTP & SOCKS5 Proxy Checker](https://www.anbolink.com/tools/socks5-proxy-test) — test up to 20 proxies with latency metrics
+- [DNS & WebRTC Leak Test](https://www.anbolink.com/tools/dns-leak) — verify your DNS resolvers and public IP alignment
 
 ## Related Resources
 
