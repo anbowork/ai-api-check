@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif" alt="ai-api-check 终端诊断动态演示" width="900" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif?v=2" alt="ai-api-check 终端诊断动态演示" width="900" />
 </p>
 
 </div>
@@ -29,7 +29,7 @@
 ## 为什么选择 `ai-api-check`（对比主流工具）
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png" alt="ai-api-check 对比 curl、claude doctor 与 httpstat" width="900" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png?v=2" alt="ai-api-check 对比 curl、claude doctor 与 httpstat" width="900" />
 </p>
 
 - **不止测端口通不通，直接定位根本原因** — 自动扫描本机 Clash / Clash Verge / v2rayN / Surge / Hiddify 监听端口（`7890`、`7897`、`10808`、`10809` 等），未设终端代理变量时直接给出可复制的一行修复命令。
@@ -54,7 +54,7 @@ npx @anbowork/ai-api-check --all
 ```
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png" alt="ai-api-check --all 多厂商 AI API 延迟实测" width="900" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png?v=2" alt="ai-api-check --all 多厂商 AI API 延迟实测" width="900" />
 </p>
 
 全局安装后随时调用：
@@ -106,10 +106,10 @@ npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:10808
 - `--no-color` — 关闭终端 ANSI 彩色高亮（管道/CI 下自动关闭）
 
 <details>
-<summary>点击查看终端输出示例（v0.3.0）</summary>
+<summary>点击查看终端输出示例（v0.3.1）</summary>
 
 ```text
-ai-api-check v0.3.0
+ai-api-check v0.3.1
 ===================
 
 1. Proxy & AI Environment Audit

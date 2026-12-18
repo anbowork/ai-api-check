@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif" alt="ai-api-check interactive terminal demo" width="900" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif?v=2" alt="ai-api-check interactive terminal demo" width="900" />
 </p>
 
 </div>
@@ -29,7 +29,7 @@
 ## Why `ai-api-check` Outperforms Generic Tools
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png" alt="ai-api-check vs curl, claude doctor, and httpstat" width="900" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png?v=2" alt="ai-api-check vs curl, claude doctor, and httpstat" width="900" />
 </p>
 
 - **Pinpoints root causes instead of raw socket errors** — Automatically discovers local Clash, Clash Verge, v2rayN, Surge, and Hiddify ports (`7890`, `7897`, `10808`, `10809`, etc.) and prints ready-to-paste shell fix commands.
@@ -54,7 +54,7 @@ npx @anbowork/ai-api-check --all
 ```
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png" alt="ai-api-check --all probing 7 AI API providers" width="900" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png?v=2" alt="ai-api-check --all probing 7 AI API providers" width="900" />
 </p>
 
 Or install globally:
@@ -106,10 +106,10 @@ npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:10808
 - `--no-color` — Disable ANSI color output (auto-disabled in pipes / `NO_COLOR`)
 
 <details>
-<summary>View example terminal output (v0.3.0)</summary>
+<summary>View example terminal output (v0.3.1)</summary>
 
 ```text
-ai-api-check v0.3.0
+ai-api-check v0.3.1
 ===================
 
 1. Proxy & AI Environment Audit
