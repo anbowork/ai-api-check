@@ -264,7 +264,7 @@ function negotiateConnectTunnel({ socket, targetHost, targetPort, proxyUrl, dead
     const headers = [
       `CONNECT ${targetHost}:${targetPort} HTTP/1.1`,
       `Host: ${targetHost}:${targetPort}`,
-      "User-Agent: ai-api-check/0.3.2"
+      "User-Agent: ai-api-check/0.3.3"
     ];
     if (proxyUrl.username || proxyUrl.password) {
       const rawUser = decodeURIComponent(proxyUrl.username);
@@ -663,7 +663,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
         const req = [
           `GET ${pathWithQuery} HTTP/1.1`,
           `Host: ${targetUrl.host}`,
-          "User-Agent: ai-api-check/0.3.2",
+          "User-Agent: ai-api-check/0.3.3",
           "Accept: application/json",
           "Connection: close",
           "",
@@ -705,7 +705,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
           const req = [
             `GET ${pathWithQuery} HTTP/1.1`,
             `Host: ${targetUrl.host}`,
-            "User-Agent: ai-api-check/0.3.2",
+            "User-Agent: ai-api-check/0.3.3",
             "Accept: application/json",
             "Connection: close",
             "",
@@ -719,7 +719,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
           const proxyHeaders = [
             `GET ${targetUrl.href} HTTP/1.1`,
             `Host: ${targetUrl.host}`,
-            "User-Agent: ai-api-check/0.3.2",
+            "User-Agent: ai-api-check/0.3.3",
             "Accept: application/json",
             "Proxy-Connection: close",
             "Connection: close"
@@ -776,7 +776,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
       const req = [
         `GET ${pathWithQuery} HTTP/1.1`,
         `Host: ${targetUrl.host}`,
-        "User-Agent: ai-api-check/0.3.2",
+        "User-Agent: ai-api-check/0.3.3",
         "Accept: application/json",
         "Connection: close",
         "",

@@ -1,6 +1,6 @@
 {
   "name": "@anbowork/ai-api-check",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "零依赖 Node.js 诊断 CLI：排查代理环境变量冲突、系统代理、Claude/Codex 配置及 OpenAI/Anthropic/Gemini API 连通性。",
   "type": "module",
   "main": "./src/index.mjs",
@@ -49,7 +49,7 @@
     "type": "git",
     "url": "git+https://github.com/anbowork/ai-api-check.git"
   },
-  "homepage": "https://www.anbowork.com/tools/claude-code-install-fix",
+  "homepage": "https://www.anbowork.com/tools/ai-api-check",
   "bugs": {
     "url": "https://github.com/anbowork/ai-api-check/issues"
   }

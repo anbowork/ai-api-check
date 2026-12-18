@@ -14,7 +14,8 @@
 <p>
   <a href="https://github.com/anbowork/ai-api-check/blob/main/README.md">简体中文</a> ·
   <strong>English</strong> ·
-  <a href="https://www.anbowork.com/tools/claude-code-install-fix">AnBoWork Install Fix</a> ·
+  <a href="https://www.anbowork.com/tools/ai-api-check">AnBoWork Official Page</a> ·
+  <a href="https://www.anbowork.com/tools/claude-code-install-fix">Install Fix</a> ·
   <a href="https://www.anbolink.com/tools/ai-api-check">Web Companion</a>
 </p>
 
@@ -135,10 +136,10 @@ npx @anbowork/ai-api-check --proxy "socks5://127.0.0.1:10808"
 - `--no-color` — Disable ANSI color output (auto-disabled in pipes / `NO_COLOR`)
 
 <details>
-<summary>View example terminal output (v0.3.2)</summary>
+<summary>View example terminal output (v0.3.3)</summary>
 
 ```text
-ai-api-check v0.3.2
+ai-api-check v0.3.3
 ===================
 
 1. Proxy & AI Environment Audit
@@ -183,6 +184,7 @@ Verdict: ACTION REQUIRED (1 unreachable target(s), 2 warning(s))
 
 Maintained by **[AnBoWork](https://www.anbowork.com)** — a desktop AI workspace unifying official AI subscriptions, API relay, and consistent residential IP exits without manual terminal proxy debugging:
 
+- **[AnBoWork `@anbowork/ai-api-check` Official Page](https://www.anbowork.com/tools/ai-api-check)** — Visual CLI/ESM command builder & local env var auditor
 - **[Claude Code Install & Error Fix](https://www.anbowork.com/tools/claude-code-install-fix)** — Paste terminal error output for targeted causes and copy-paste fixes
 - **[AnBoWork Desktop Workspace](https://www.anbowork.com)** — Unified desktop environment for Claude, Codex, and AI workflows
 - **[Claude Code Desktop GUI](https://www.anbowork.com/claude-code-gui)** — Run Claude Code without manual shell proxy troubleshooting

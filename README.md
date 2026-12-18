@@ -14,7 +14,8 @@
 <p>
   <strong>简体中文</strong> ·
   <a href="https://github.com/anbowork/ai-api-check/blob/main/README.en.md">English</a> ·
-  <a href="https://www.anbowork.com/tools/claude-code-install-fix">AnBoWork 诊断页</a> ·
+  <a href="https://www.anbowork.com/tools/ai-api-check">AnBoWork 专项页</a> ·
+  <a href="https://www.anbowork.com/tools/claude-code-install-fix">安装报错诊断</a> ·
   <a href="https://www.anbolink.com/tools/ai-api-check">网页版检测</a>
 </p>
 
@@ -135,10 +136,10 @@ npx @anbowork/ai-api-check --proxy "socks5://127.0.0.1:10808"
 - `--no-color` — 关闭终端 ANSI 彩色高亮（管道/CI 下自动关闭）
 
 <details>
-<summary>点击查看终端输出示例（v0.3.2）</summary>
+<summary>点击查看终端输出示例（v0.3.3）</summary>
 
 ```text
-ai-api-check v0.3.2
+ai-api-check v0.3.3
 ===================
 
 1. Proxy & AI Environment Audit
@@ -183,6 +184,7 @@ Verdict: ACTION REQUIRED (1 unreachable target(s), 2 warning(s))
 
 本项目由 **[AnBoWork](https://www.anbowork.com/zh)** 开源维护。如果你希望免除繁琐的本地环境变量与代理维护，直接使用集成原厂 AI 订阅、API 中转与固定住宅 IP 出口的桌面工作台，或使用浏览器在线辅助诊断：
 
+- **[AnBoWork `@anbowork/ai-api-check` 专项页](https://www.anbowork.com/tools/ai-api-check)** — 图形化命令生成器 + 纯本地环境变量审计器
 - **[Claude Code 安装报错诊断](https://www.anbowork.com/tools/claude-code-install-fix)** — 粘贴终端报错原文，一键定位原因与修复步骤
 - **[AnBoWork 桌面工作台](https://www.anbowork.com/zh)** — 统一管理 Claude、Codex 与 AI 订阅及独立会话环境
 - **[Claude Code 桌面端](https://www.anbowork.com/zh/claude-code-gui)** — 图形化使用 Claude Code，免除命令行代理变量冲突
