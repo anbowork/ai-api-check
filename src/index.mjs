@@ -1,3 +1,9 @@
+export { check } from "./check.mjs";
+export { check as default } from "./check.mjs";
+export { handleMcpMessage, runMcpServer } from "./mcp.mjs";
+export { generateExportScript, raceLocalProxies } from "./export.mjs";
+export { formatSvgCard } from "./svg.mjs";
+export { copyToClipboard } from "./clipboard.mjs";
 export { auditProxyEnv, matchesNoProxy, redactUrl } from "./env.mjs";
 export {
   DEFAULT_TARGETS,
@@ -17,4 +23,10 @@ export { detectSystemProxy, parseMacScutilProxy, parseWindowsRegProxy } from "./
 export { KNOWN_LOCAL_PROXY_PORTS, scanLocalProxyPorts } from "./local-ports.mjs";
 export { auditCliConfigs, parseCodexConfigToml } from "./configs.mjs";
 export { detectShell, generateFixCommands } from "./fix.mjs";
-export { formatMarkdownReport, formatProviderList, formatReport } from "./format.mjs";
+export {
+  formatMarkdownReport,
+  formatProviderList,
+  formatReport,
+  formatWatchSummary,
+  summarizeWatchStats
+} from "./format.mjs";

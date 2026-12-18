@@ -17,6 +17,21 @@ const CLAUDE_SAFE_ENV_KEYS = [
   "SSL_CERT_FILE"
 ];
 
+const GEMINI_SAFE_ENV_KEYS = [
+  "HTTP_PROXY",
+  "http_proxy",
+  "HTTPS_PROXY",
+  "https_proxy",
+  "ALL_PROXY",
+  "all_proxy",
+  "NO_PROXY",
+  "no_proxy",
+  "GEMINI_API_BASE_URL",
+  "GOOGLE_GEMINI_BASE_URL",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE"
+];
+
 const URL_VALUE_KEYS = new Set([
   "HTTP_PROXY",
   "http_proxy",
@@ -24,7 +39,9 @@ const URL_VALUE_KEYS = new Set([
   "https_proxy",
   "ALL_PROXY",
   "all_proxy",
-  "ANTHROPIC_BASE_URL"
+  "ANTHROPIC_BASE_URL",
+  "GEMINI_API_BASE_URL",
+  "GOOGLE_GEMINI_BASE_URL"
 ]);
 
 function stripTomlQuotes(raw) {
@@ -83,13 +100,14 @@ export function parseCodexConfigToml(content) {
 }
 
 /**
- * Read-only audit of ~/.claude/settings.json, ~/.codex/config.toml, CA cert paths, and OS proxy sync.
- * Strictly ignores and never outputs any API keys or tokens.
+ * Read-only audit of ~/.claude/settings.json, ~/.codex/config.toml, ~/.gemini/settings.json,
+ * CA cert paths, and OS proxy sync. Strictly ignores and never outputs any API keys or tokens.
  */
 export function auditCliConfigs({ homeDir = os.homedir(), env = process.env, systemProxy = null } = {}) {
   const issues = [];
   const claudeSettingsPath = path.join(homeDir, ".claude", "settings.json");
   const codexConfigPath = path.join(homeDir, ".codex", "config.toml");
+  const geminiSettingsPath = path.join(homeDir, ".gemini", "settings.json");
 
   const claudeEnv = {};
   let claudeFound = false;
@@ -151,10 +169,53 @@ export function auditCliConfigs({ homeDir = os.homedir(), env = process.env, sys
     }
   }
 
+  const geminiEnv = {};
+  let geminiFound = false;
+  let geminiProxy = null;
+
+  if (fs.existsSync(geminiSettingsPath)) {
+    geminiFound = true;
+    try {
+      const rawJson = fs.readFileSync(geminiSettingsPath, "utf8");
+      const parsed = JSON.parse(rawJson);
+
+      if (parsed && typeof parsed.proxy === "string" && parsed.proxy.trim()) {
+        geminiProxy = redactUrl(parsed.proxy.trim());
+      }
+
+      const envObj = parsed && typeof parsed.env === "object" && parsed.env !== null ? parsed.env : {};
+      for (const key of GEMINI_SAFE_ENV_KEYS) {
+        if (envObj[key] === undefined || String(envObj[key]).trim() === "") continue;
+        const cfgRaw = String(envObj[key]).trim();
+        const cfgRedacted = URL_VALUE_KEYS.has(key) ? redactUrl(cfgRaw) : cfgRaw;
+        geminiEnv[key] = cfgRedacted;
+
+        const shellRaw = env[key] !== undefined ? String(env[key]).trim() : "";
+        if (shellRaw && shellRaw !== cfgRaw) {
+          issues.push({
+            severity: "warn",
+            code: "GEMINI_SETTINGS_CONFLICT",
+            variable: key,
+            message: `${key} in ~/.gemini/settings.json differs from the current shell environment.`,
+            hint: "Gemini CLI may override or merge settings.json env values; align both or remove the stale entry."
+          });
+        }
+      }
+    } catch {
+      issues.push({
+        severity: "warn",
+        code: "GEMINI_SETTINGS_INVALID_JSON",
+        variable: geminiSettingsPath,
+        message: "Could not parse ~/.gemini/settings.json as valid JSON.",
+        hint: "Check ~/.gemini/settings.json for syntax errors."
+      });
+    }
+  }
+
   const certVars = ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"];
   const checkedCertPaths = new Set();
   for (const certKey of certVars) {
-    const candidates = [env[certKey], claudeEnv[certKey]]
+    const candidates = [env[certKey], claudeEnv[certKey], geminiEnv[certKey]]
       .map((v) => (typeof v === "string" ? v.trim() : ""))
       .filter(Boolean);
 
@@ -201,6 +262,12 @@ export function auditCliConfigs({ homeDir = os.homedir(), env = process.env, sys
       path: codexConfigPath,
       modelProvider: codexConfig.modelProvider,
       baseUrl: codexConfig.baseUrl
+    },
+    gemini: {
+      found: geminiFound,
+      path: geminiSettingsPath,
+      proxy: geminiProxy,
+      env: geminiEnv
     },
     issues
   };

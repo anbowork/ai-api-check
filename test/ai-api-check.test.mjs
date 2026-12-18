@@ -5,9 +5,10 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import {
+import checkDefault, {
+  check,
   DEFAULT_TARGETS,
   EXTENDED_TARGETS,
   PROVIDERS,
@@ -19,16 +20,22 @@ import {
   formatMarkdownReport,
   formatProviderList,
   formatReport,
+  formatSvgCard,
+  formatWatchSummary,
+  generateExportScript,
   generateFixCommands,
+  handleMcpMessage,
   isFakeIp,
   matchesNoProxy,
   parseCodexConfigToml,
   parseMacScutilProxy,
   parseWindowsRegProxy,
   probeEndpoint,
+  raceLocalProxies,
   redactUrl,
   resolveProviderTargets,
-  scanLocalProxyPorts
+  scanLocalProxyPorts,
+  summarizeWatchStats
 } from "../src/index.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -112,11 +119,12 @@ HKEY_CURRENT_USER\\Software\\Microsoft\\CurrentVersion\\Internet Settings
   assert.equal(macOut.socksProxy, "socks5://127.0.0.1:7891");
 });
 
-test("auditCliConfigs inspects ~/.claude/settings.json, ~/.codex/config.toml, and CA paths without reading secrets", () => {
+test("auditCliConfigs inspects ~/.claude/settings.json, ~/.codex/config.toml, ~/.gemini/settings.json, and CA paths without reading secrets", () => {
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "ai-api-check-home-"));
   try {
     fs.mkdirSync(path.join(tmpHome, ".claude"), { recursive: true });
     fs.mkdirSync(path.join(tmpHome, ".codex"), { recursive: true });
+    fs.mkdirSync(path.join(tmpHome, ".gemini"), { recursive: true });
 
     fs.writeFileSync(
       path.join(tmpHome, ".claude", "settings.json"),
@@ -124,6 +132,18 @@ test("auditCliConfigs inspects ~/.claude/settings.json, ~/.codex/config.toml, an
         env: {
           ANTHROPIC_API_KEY: "sk-ant-should-never-appear",
           HTTPS_PROXY: "http://127.0.0.1:7899"
+        }
+      })
+    );
+
+    fs.writeFileSync(
+      path.join(tmpHome, ".gemini", "settings.json"),
+      JSON.stringify({
+        proxy: "http://guser:gpass@127.0.0.1:7895",
+        env: {
+          GEMINI_API_KEY: "AIza-should-never-appear",
+          HTTPS_PROXY: "http://127.0.0.1:7898",
+          SSL_CERT_FILE: path.join(tmpHome, "missing-gemini-ca.pem")
         }
       })
     );
@@ -160,12 +180,22 @@ test("auditCliConfigs inspects ~/.claude/settings.json, ~/.codex/config.toml, an
 
     const codes = new Set(audit.issues.map((i) => i.code));
     assert.equal(codes.has("CLAUDE_SETTINGS_CONFLICT"), true);
+    assert.equal(codes.has("GEMINI_SETTINGS_CONFLICT"), true);
     assert.equal(codes.has("CODEX_CONFIG_BASE_URL"), true);
     assert.equal(codes.has("CA_CERT_MISSING"), true);
+    assert.equal(
+      audit.issues.some((i) => i.code === "CA_CERT_MISSING" && i.variable === "SSL_CERT_FILE"),
+      true
+    );
+    assert.equal(audit.gemini.found, true);
+    assert.equal(audit.gemini.proxy, "http://***:***@127.0.0.1:7895");
 
     const serialized = JSON.stringify(audit);
     assert.equal(serialized.includes("sk-ant-should-never-appear"), false);
     assert.equal(serialized.includes("sk-codex-should-never-appear"), false);
+    assert.equal(serialized.includes("AIza-should-never-appear"), false);
+    assert.equal(serialized.includes("guser"), false);
+    assert.equal(serialized.includes("gpass"), false);
 
     const noShellProxy = auditCliConfigs({
       homeDir: tmpHome,
@@ -480,17 +510,17 @@ test("isFakeIp and detectSuspiciousIssuer identify TUN Fake-IPs and MITM proxy c
   assert.equal(detectSuspiciousIssuer("DigiCert Global G2 TLS RSA SHA256 2020 CA1"), null);
 });
 
-test("DEFAULT_TARGETS and EXTENDED_TARGETS cover 5 flagship and 24 mainstream overseas AI providers", () => {
+test("DEFAULT_TARGETS and EXTENDED_TARGETS cover 5 flagship and 36 mainstream overseas AI providers", () => {
   assert.equal(DEFAULT_TARGETS.length, 5);
   assert.deepEqual(
     DEFAULT_TARGETS.map((p) => p.id),
     ["anthropic", "openai", "gemini", "xai", "meta"]
   );
-  assert.equal(EXTENDED_TARGETS.length, 24);
-  assert.equal(PROVIDERS.length, 24);
+  assert.equal(EXTENDED_TARGETS.length, 36);
+  assert.equal(PROVIDERS.length, 36);
 
   const ids = new Set(PROVIDERS.map((p) => p.id));
-  assert.equal(ids.size, 24);
+  assert.equal(ids.size, 36);
   for (const p of PROVIDERS) {
     assert.equal(p.url.startsWith("https://"), true);
     assert.equal(PROVIDER_CATEGORIES.includes(p.category), true);
@@ -535,14 +565,37 @@ test("resolveProviderTargets resolves IDs, aliases, display names, categories, a
   const aliased = resolveProviderTargets(["grok,hf,11labs", "xAI (Grok)"]);
   assert.deepEqual(aliased.map((p) => p.id), ["xai", "huggingface", "elevenlabs"]);
 
+  const added = resolveProviderTargets(
+    "cursor,copilot,windsurf,gcp,cf,fal,flux,luma,sambanova,deepgram,voyage,ai21,claude-code,gemini-cli"
+  );
+  assert.deepEqual(added.map((p) => p.id), [
+    "cursor",
+    "copilot",
+    "windsurf",
+    "vertex",
+    "cloudflare-ai",
+    "fal",
+    "bfl",
+    "luma",
+    "sambanova",
+    "deepgram",
+    "voyage",
+    "ai21",
+    "anthropic",
+    "gemini"
+  ]);
+
   const multimodal = resolveProviderTargets("multimodal");
-  assert.deepEqual(multimodal.map((p) => p.id), ["replicate", "elevenlabs", "stability", "runway"]);
+  assert.deepEqual(
+    multimodal.map((p) => p.id),
+    ["replicate", "fal", "bfl", "elevenlabs", "deepgram", "stability", "runway", "luma"]
+  );
 
   const foundation = resolveProviderTargets("foundation");
-  assert.equal(foundation.length >= 8, true);
+  assert.equal(foundation.length, 10);
   assert.equal(foundation.every((p) => p.category === "foundation"), true);
 
-  assert.equal(resolveProviderTargets("all").length, 24);
+  assert.equal(resolveProviderTargets("all").length, 36);
   assert.equal(resolveProviderTargets("default").length, 5);
 
   assert.throws(
@@ -556,7 +609,10 @@ test("auditProxyEnv detects expanded overseas AI custom base URL environment var
     XAI_BASE_URL: "https://xai-proxy.example.com/v1",
     META_AI_BASE_URL: "https://meta-proxy.example.com/v1",
     HF_ENDPOINT: "https://hf-mirror.example.com",
-    GOOGLE_GEMINI_BASE_URL: "https://gemini-proxy.example.com"
+    GOOGLE_GEMINI_BASE_URL: "https://gemini-proxy.example.com",
+    AZURE_OPENAI_ENDPOINT: "https://my-resource.openai.azure.com",
+    SAMBANOVA_BASE_URL: "https://sambanova-proxy.example.com/v1",
+    FAL_BASE_URL: "https://fal-proxy.example.com/v1"
   });
 
   const infoVars = new Set(
@@ -566,26 +622,35 @@ test("auditProxyEnv detects expanded overseas AI custom base URL environment var
   assert.equal(infoVars.has("META_AI_BASE_URL"), true);
   assert.equal(infoVars.has("HF_ENDPOINT"), true);
   assert.equal(infoVars.has("GOOGLE_GEMINI_BASE_URL"), true);
+  assert.equal(infoVars.has("AZURE_OPENAI_ENDPOINT"), true);
+  assert.equal(infoVars.has("SAMBANOVA_BASE_URL"), true);
+  assert.equal(infoVars.has("FAL_BASE_URL"), true);
 });
 
 test("formatProviderList and CLI provider flags work accurately", () => {
-  const listText = formatProviderList({ version: "0.3.3", providers: PROVIDERS, color: false });
-  assert.equal(listText.includes("Supported AI Providers (24)"), true);
+  const listText = formatProviderList({ version: "0.4.0", providers: PROVIDERS, color: false });
+  assert.equal(listText.includes("Supported AI Providers (36)"), true);
   assert.equal(listText.includes("xAI (Grok)"), true);
   assert.equal(listText.includes("Meta AI"), true);
+  assert.equal(listText.includes("Cursor"), true);
+  assert.equal(listText.includes("GitHub Copilot"), true);
   assert.equal(listText.includes("twitter"), true);
   assert.equal(listText.includes("fb"), true);
 
+  const versionRun = spawnSync(process.execPath, [CLI_PATH, "--version"], { encoding: "utf8" });
+  assert.equal(versionRun.status, 0);
+  assert.equal(versionRun.stdout.trim(), "0.4.0");
+
   const listRun = spawnSync(process.execPath, [CLI_PATH, "--list-providers"], { encoding: "utf8" });
   assert.equal(listRun.status, 0);
-  assert.equal(listRun.stdout.includes("Supported AI Providers (24)"), true);
+  assert.equal(listRun.stdout.includes("Supported AI Providers (36)"), true);
 
   const listJsonRun = spawnSync(process.execPath, [CLI_PATH, "--list-providers", "--json"], {
     encoding: "utf8"
   });
   assert.equal(listJsonRun.status, 0);
   const listParsed = JSON.parse(listJsonRun.stdout);
-  assert.equal(listParsed.providers.length, 24);
+  assert.equal(listParsed.providers.length, 36);
 
   const providerEnvOnlyRun = spawnSync(
     process.execPath,
@@ -601,4 +666,265 @@ test("formatProviderList and CLI provider flags work accurately", () => {
   );
   assert.equal(badProviderRun.status, 2);
   assert.equal(badProviderRun.stderr.includes("Unknown provider"), true);
+});
+
+test("check() high-level API supports zero-config, shorthand strings, default export, and CLI positional targets", async () => {
+  assert.equal(checkDefault, check);
+
+  const envOnlyRes = await check({
+    envOnly: true,
+    systemProxy: false,
+    portScan: false,
+    config: false,
+    env: {
+      HTTPS_PROXY: "https://alice:secret@127.0.0.1:7890"
+    }
+  });
+  assert.equal(envOnlyRes.ok, true);
+  assert.equal(envOnlyRes.version, "0.4.0");
+  assert.equal(envOnlyRes.issues.some((i) => i.code === "HTTPS_PROXY_SCHEME"), true);
+  assert.equal(envOnlyRes.fixCommands.length > 0, true);
+  assert.equal(JSON.stringify(envOnlyRes).includes("secret"), false);
+
+  const providerEnvRes = await check({
+    providers: "cursor,copilot",
+    envOnly: true,
+    systemProxy: false,
+    portScan: false,
+    config: false,
+    env: {}
+  });
+  assert.equal(providerEnvRes.ok, true);
+
+  await assert.rejects(
+    () => check("nonexistent-ai"),
+    (err) => err.code === "UNKNOWN_PROVIDER"
+  );
+
+  const srv = http.createServer((req, res) => {
+    res.writeHead(401, { "Content-Type": "application/json" });
+    res.end('{"ok":true}');
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const { port } = srv.address();
+
+  try {
+    const urlRes = await check({
+      url: `http://127.0.0.1:${port}/v1/models`,
+      systemProxy: false,
+      portScan: false,
+      config: false,
+      env: {},
+      timeout: 3000
+    });
+    assert.equal(urlRes.ok, true);
+    assert.equal(urlRes.probes.length, 1);
+    assert.equal(urlRes.probes[0].reachable, true);
+    assert.equal(urlRes.probes[0].httpStatus, 401);
+
+    const shorthandRes = await check(`http://127.0.0.1:${port}/v1/models`);
+    assert.equal(shorthandRes.ok, true);
+    assert.equal(shorthandRes.probes.some((p) => p.reachable && p.httpStatus === 401), true);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+  }
+
+  const posRun = spawnSync(
+    process.execPath,
+    [CLI_PATH, "cursor,copilot", "--env-only", "--no-system-proxy", "--no-config", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(posRun.status, 0);
+  const posParsed = JSON.parse(posRun.stdout);
+  assert.equal(posParsed.ok, true);
+
+  const badPosRun = spawnSync(
+    process.execPath,
+    [CLI_PATH, "unknown-ai", "--env-only"],
+    { encoding: "utf8" }
+  );
+  assert.equal(badPosRun.status, 2);
+  assert.equal(badPosRun.stderr.includes("Unknown provider"), true);
+});
+
+test("handleMcpMessage serves initialize, ping, tools/list, tools/call, and rejects unknown methods", async () => {
+  const initRes = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize" });
+  assert.equal(initRes.result.serverInfo.name, "ai-api-check");
+  assert.equal(initRes.result.serverInfo.version, "0.4.0");
+
+  const notifRes = await handleMcpMessage({ jsonrpc: "2.0", method: "notifications/initialized" });
+  assert.equal(notifRes, null);
+
+  const pingRes = await handleMcpMessage({ jsonrpc: "2.0", id: 2, method: "ping" });
+  assert.deepEqual(pingRes.result, {});
+
+  const listRes = await handleMcpMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" });
+  assert.equal(listRes.result.tools.length, 3);
+  const names = new Set(listRes.result.tools.map((t) => t.name));
+  assert.equal(names.has("diagnose_ai_connectivity"), true);
+  assert.equal(names.has("audit_proxy_env"), true);
+  assert.equal(names.has("list_ai_providers"), true);
+
+  const callProviders = await handleMcpMessage({
+    jsonrpc: "2.0",
+    id: 4,
+    method: "tools/call",
+    params: { name: "list_ai_providers", arguments: { category: "dev" } }
+  });
+  assert.equal(callProviders.result.isError, false);
+  const parsedDev = JSON.parse(callProviders.result.content[0].text);
+  assert.equal(parsedDev.count, 4);
+
+  const callEnv = await handleMcpMessage({
+    jsonrpc: "2.0",
+    id: 5,
+    method: "tools/call",
+    params: { name: "audit_proxy_env", arguments: {} }
+  });
+  assert.equal(callEnv.result.isError, false);
+  const parsedEnv = JSON.parse(callEnv.result.content[0].text);
+  assert.equal(parsedEnv.envOnly, true);
+
+  const unknownMethod = await handleMcpMessage({ jsonrpc: "2.0", id: 6, method: "unknown/method" });
+  assert.equal(unknownMethod.error.code, -32601);
+});
+
+test("raceLocalProxies and generateExportScript produce safe eval-ready commands without leaking secrets", async () => {
+  const targetServer = http.createServer((req, res) => {
+    res.writeHead(200);
+    res.end("ok");
+  });
+  await new Promise((resolve) => targetServer.listen(0, "127.0.0.1", resolve));
+  const targetAddr = targetServer.address();
+
+  const proxyServer = http.createServer((req, res) => {
+    const u = new URL(req.url);
+    const up = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: req.method }, (r) => {
+      res.writeHead(r.statusCode || 502, r.headers);
+      r.pipe(res);
+    });
+    up.on("error", (err) => {
+      res.writeHead(502);
+      res.end(err.message);
+    });
+    req.pipe(up);
+  });
+  await new Promise((resolve) => proxyServer.listen(0, "127.0.0.1", resolve));
+  const proxyAddr = proxyServer.address();
+
+  try {
+    const race = await raceLocalProxies({
+      localProxies: [{ port: proxyAddr.port, label: "MockClash", suggestedUrl: `http://127.0.0.1:${proxyAddr.port}` }],
+      testUrl: `http://127.0.0.1:${targetAddr.port}/ping`,
+      timeoutMs: 2000
+    });
+    assert.equal(race.best?.reachable, true);
+    assert.equal(race.best?.url, `http://127.0.0.1:${proxyAddr.port}`);
+
+    const bashScript = generateExportScript({
+      envAudit: auditProxyEnv({ ALL_PROXY: "socks5://127.0.0.1:1080" }),
+      racedProxy: race.best,
+      shell: "bash",
+      env: { ALL_PROXY: "socks5://127.0.0.1:1080" }
+    });
+    assert.equal(bashScript.includes(`export HTTPS_PROXY="http://127.0.0.1:${proxyAddr.port}"`), true);
+    assert.equal(bashScript.includes("unset ALL_PROXY"), true);
+
+    const credScript = generateExportScript({
+      envAudit: auditProxyEnv({ HTTPS_PROXY: "https://alice:topsecret@127.0.0.1:7897" }),
+      shell: "powershell",
+      env: { HTTPS_PROXY: "https://alice:topsecret@127.0.0.1:7897" }
+    });
+    assert.equal(credScript.includes("topsecret"), false);
+    assert.equal(credScript.includes("***"), false);
+    assert.equal(credScript.includes("# WARNING:"), true);
+  } finally {
+    await new Promise((resolve) => proxyServer.close(resolve));
+    await new Promise((resolve) => targetServer.close(resolve));
+  }
+});
+
+test("formatSvgCard, summarizeWatchStats, CLI --svg and --watch work end to end", async () => {
+  const svg = formatSvgCard({
+    version: "0.4.0",
+    probes: [
+      { name: "Anthropic <Main>", url: "https://api.anthropic.com", reachable: true, httpStatus: 405, totalMs: 120.5 },
+      { name: "OpenAI", url: "https://api.openai.com", reachable: true, httpStatus: 401, totalMs: 180.2 }
+    ],
+    envAudit: auditProxyEnv({})
+  });
+  assert.equal(svg.includes("<svg "), true);
+  assert.equal(svg.includes("A+"), true);
+  assert.equal(svg.includes("&lt;Main&gt;"), true);
+  assert.equal(svg.includes("npx @anbowork/ai-api-check"), true);
+
+  const stats = summarizeWatchStats({
+    "direct::https://a": [
+      { name: "A", url: "https://a", mode: "direct", reachable: true, totalMs: 100 },
+      { name: "A", url: "https://a", mode: "direct", reachable: false, totalMs: 5000 }
+    ]
+  });
+  assert.equal(stats[0].lossPct, 50);
+  assert.equal(stats[0].avgMs, 100);
+  const summaryText = formatWatchSummary(stats, { color: false });
+  assert.equal(summaryText.includes("50%"), true);
+
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200);
+    res.end("ok");
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const { port } = srv.address();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-api-check-svg-"));
+  const svgFile = path.join(tmpDir, "card.svg");
+
+  try {
+    const runAsync = (args) =>
+      new Promise((resolve) => {
+        const child = spawn(process.execPath, [CLI_PATH, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", (d) => {
+          stdout += d.toString("utf8");
+        });
+        child.stderr.on("data", (d) => {
+          stderr += d.toString("utf8");
+        });
+        child.on("close", (status) => resolve({ status, stdout, stderr }));
+      });
+
+    const svgRun = await runAsync([
+      `http://127.0.0.1:${port}/`,
+      "--direct-only",
+      "--no-system-proxy",
+      "--no-port-scan",
+      "--no-config",
+      "--svg",
+      svgFile
+    ]);
+    assert.equal(svgRun.status, 0);
+    assert.equal(fs.existsSync(svgFile), true);
+    assert.equal(fs.readFileSync(svgFile, "utf8").includes("<svg "), true);
+
+    const watchRun = await runAsync([
+      `http://127.0.0.1:${port}/`,
+      "--direct-only",
+      "--no-system-proxy",
+      "--no-port-scan",
+      "--no-config",
+      "--watch",
+      "0.05",
+      "--count",
+      "2",
+      "--json"
+    ]);
+    assert.equal(watchRun.status, 0);
+    const watchParsed = JSON.parse(watchRun.stdout);
+    assert.equal(watchParsed.rounds, 2);
+    assert.equal(watchParsed.stats[0].sent, 2);
+    assert.equal(watchParsed.stats[0].lossPct, 0);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await new Promise((resolve) => srv.close(resolve));
+  }
 });

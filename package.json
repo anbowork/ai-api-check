@@ -1,7 +1,7 @@
 {
   "name": "@anbowork/ai-api-check",
-  "version": "0.3.3",
-  "description": "零依赖 Node.js 诊断 CLI：排查代理环境变量冲突、系统代理、Claude/Codex 配置及 OpenAI/Anthropic/Gemini/xAI(Grok)/Meta AI 等 24 个主流海外 AI API 连通性。",
+  "version": "0.4.0",
+  "description": "零依赖 Node.js 诊断 CLI：排查代理环境变量冲突、系统代理、Claude/Codex/Gemini CLI 配置及 Claude / OpenAI (Codex) / Gemini / xAI (Grok) / Meta AI / Cursor / Copilot 等 36 个主流海外 AI 端点连通性。",
   "type": "module",
   "main": "./src/index.mjs",
   "exports": {
@@ -15,6 +15,7 @@
     "src/",
     "README.md",
     "README.en.md",
+    "SKILL.md",
     "LICENSE"
   ],
   "publishConfig": {
@@ -38,13 +39,27 @@
     "groq",
     "openrouter",
     "huggingface",
+    "cursor",
+    "copilot",
+    "windsurf",
+    "gemini-cli",
+    "vertex-ai",
+    "fal",
+    "flux",
+    "sambanova",
+    "deepgram",
+    "luma",
+    "cloudflare-ai",
     "claude-code",
     "codex",
     "proxy",
     "diagnostics",
     "cli",
     "https-proxy",
-    "ai-api"
+    "ai-api",
+    "mcp",
+    "mcp-server",
+    "agent-skill"
   ],
   "author": {
     "name": "AnBoWork",

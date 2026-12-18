@@ -1,8 +1,12 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import tls from "node:tls";
+import { createRequire } from "node:module";
 import { performance } from "node:perf_hooks";
 import { matchesNoProxy, redactUrl } from "./env.mjs";
+
+const require = createRequire(import.meta.url);
+const PKG_VERSION = require("../package.json").version;
 
 export { DEFAULT_TARGETS, EXTENDED_TARGETS } from "./providers.mjs";
 
@@ -252,7 +256,7 @@ function negotiateConnectTunnel({ socket, targetHost, targetPort, proxyUrl, dead
     const headers = [
       `CONNECT ${targetHost}:${targetPort} HTTP/1.1`,
       `Host: ${targetHost}:${targetPort}`,
-      "User-Agent: ai-api-check/0.3.3"
+      `User-Agent: ai-api-check/${PKG_VERSION}`
     ];
     if (proxyUrl.username || proxyUrl.password) {
       const rawUser = decodeURIComponent(proxyUrl.username);
@@ -651,7 +655,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
         const req = [
           `GET ${pathWithQuery} HTTP/1.1`,
           `Host: ${targetUrl.host}`,
-          "User-Agent: ai-api-check/0.3.3",
+          `User-Agent: ai-api-check/${PKG_VERSION}`,
           "Accept: application/json",
           "Connection: close",
           "",
@@ -693,7 +697,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
           const req = [
             `GET ${pathWithQuery} HTTP/1.1`,
             `Host: ${targetUrl.host}`,
-            "User-Agent: ai-api-check/0.3.3",
+            `User-Agent: ai-api-check/${PKG_VERSION}`,
             "Accept: application/json",
             "Connection: close",
             "",
@@ -707,7 +711,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
           const proxyHeaders = [
             `GET ${targetUrl.href} HTTP/1.1`,
             `Host: ${targetUrl.host}`,
-            "User-Agent: ai-api-check/0.3.3",
+            `User-Agent: ai-api-check/${PKG_VERSION}`,
             "Accept: application/json",
             "Proxy-Connection: close",
             "Connection: close"
@@ -764,7 +768,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
       const req = [
         `GET ${pathWithQuery} HTTP/1.1`,
         `Host: ${targetUrl.host}`,
-        "User-Agent: ai-api-check/0.3.3",
+        `User-Agent: ai-api-check/${PKG_VERSION}`,
         "Accept: application/json",
         "Connection: close",
         "",

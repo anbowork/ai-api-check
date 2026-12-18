@@ -1,3 +1,8 @@
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const PKG_VERSION = require("../package.json").version;
+
 function padRight(text, width) {
   const str = String(text ?? "");
   return str.length >= width ? `${str} ` : str + " ".repeat(width - str.length);
@@ -48,7 +53,7 @@ function summarizeVerdict({ allIssues, probes, envOnly }) {
  * Format audit, config, A/B probe, and shell fix results into readable terminal text.
  */
 export function formatReport({
-  version = "0.3.3",
+  version = PKG_VERSION,
   envAudit,
   configAudit = null,
   systemProxy = null,
@@ -114,6 +119,21 @@ export function formatReport({
       );
     } else {
       lines.push("  Codex config.toml: not found");
+    }
+
+    if (configAudit.gemini?.found) {
+      const parts = [];
+      if (configAudit.gemini.proxy) parts.push(`proxy=${configAudit.gemini.proxy}`);
+      for (const [k, v] of Object.entries(configAudit.gemini.env || {})) {
+        parts.push(`${k}=${v}`);
+      }
+      lines.push(
+        parts.length > 0
+          ? `  Gemini settings.json: ${parts.join(" | ")}`
+          : "  Gemini settings.json: found (no proxy/base_url overrides)"
+      );
+    } else {
+      lines.push("  Gemini settings.json: not found");
     }
   }
 
@@ -216,7 +236,7 @@ export function formatReport({
  * Format a redacted GitHub-Issue-ready Markdown report.
  */
 export function formatMarkdownReport({
-  version = "0.3.3",
+  version = PKG_VERSION,
   envAudit,
   configAudit = null,
   systemProxy = null,
@@ -297,13 +317,13 @@ const CATEGORY_LABELS = {
   inference: "Inference & Routers",
   multimodal: "Multimodal & Audio/Video",
   cloud: "Cloud AI",
-  dev: "Developer Platforms"
+  dev: "AI Coding & Dev Platforms"
 };
 
 /**
  * Format the built-in provider registry grouped by category for --list-providers.
  */
-export function formatProviderList({ version = "0.3.3", providers = [], color = false } = {}) {
+export function formatProviderList({ version = PKG_VERSION, providers = [], color = false } = {}) {
   const lines = [];
   const title = `ai-api-check v${version} — Supported AI Providers (${providers.length})`;
   lines.push(paint(color, "1;36", title));
@@ -354,9 +374,108 @@ export function formatProviderList({ version = "0.3.3", providers = [], color = 
   }
 
   lines.push(paint(color, "90", "Examples:"));
+  lines.push(paint(color, "36", "  ai-api-check --provider cursor,copilot"));
   lines.push(paint(color, "36", "  ai-api-check --provider twitter,fb"));
   lines.push(paint(color, "36", "  ai-api-check --provider foundation"));
   lines.push(paint(color, "36", "  ai-api-check --all"));
+  lines.push("");
+  return lines.join("\n");
+}
+
+function roundStat(value) {
+  return Math.max(0, Math.round(value * 10) / 10);
+}
+
+/**
+ * Compute per-target packet-loss and min/avg/p95/max latency statistics from watch history.
+ */
+export function summarizeWatchStats(historyByKey) {
+  const entries = historyByKey instanceof Map ? [...historyByKey.entries()] : Object.entries(historyByKey || {});
+  const stats = [];
+
+  for (const [key, samples] of entries) {
+    if (!Array.isArray(samples) || samples.length === 0) continue;
+    const first = samples[0];
+    const okSamples = samples.filter((s) => s.reachable && typeof s.totalMs === "number");
+    const times = okSamples.map((s) => s.totalMs).sort((a, b) => a - b);
+    const sent = samples.length;
+    const ok = okSamples.length;
+    const lossPct = roundStat(((sent - ok) / sent) * 100);
+
+    let minMs = null;
+    let avgMs = null;
+    let p95Ms = null;
+    let maxMs = null;
+    if (times.length > 0) {
+      minMs = roundStat(times[0]);
+      maxMs = roundStat(times[times.length - 1]);
+      avgMs = roundStat(times.reduce((sum, v) => sum + v, 0) / times.length);
+      const p95Idx = Math.min(times.length - 1, Math.ceil(times.length * 0.95) - 1);
+      p95Ms = roundStat(times[p95Idx]);
+    }
+
+    stats.push({
+      key,
+      name: first.name,
+      url: first.url,
+      mode: first.mode || "direct",
+      sent,
+      ok,
+      lossPct,
+      minMs,
+      avgMs,
+      p95Ms,
+      maxMs
+    });
+  }
+
+  return stats;
+}
+
+/**
+ * Format watch mode jitter & packet-loss summary table.
+ */
+export function formatWatchSummary(stats = [], { color = false } = {}) {
+  const lines = [];
+  lines.push("");
+  lines.push(paint(color, "1;34", "Watch Summary (Latency & Loss)"));
+  if (stats.length === 0) {
+    lines.push("  (no samples collected)");
+    lines.push("");
+    return lines.join("\n");
+  }
+
+  const targetW = Math.max(15, Math.min(28, ...stats.map((s) => String(s.name || "").length + 2)));
+  const header =
+    "  " +
+    padRight("Mode", 8) +
+    padRight("Target", targetW) +
+    padRight("OK/Sent", 10) +
+    padRight("Loss", 8) +
+    padRight("Min", 9) +
+    padRight("Avg", 9) +
+    padRight("P95", 9) +
+    "Max";
+  lines.push(paint(color, "1", header));
+  lines.push(paint(color, "90", "  " + "-".repeat(header.length - 2)));
+
+  for (const s of stats) {
+    const lossStr = `${s.lossPct}%`;
+    const coloredLoss =
+      s.lossPct > 0 ? paint(color, "31", padRight(lossStr, 8)) : paint(color, "32", padRight(lossStr, 8));
+    lines.push(
+      "  " +
+        padRight(s.mode, 8) +
+        padRight(s.name, targetW) +
+        padRight(`${s.ok}/${s.sent}`, 10) +
+        coloredLoss +
+        padRight(formatMs(s.minMs), 9) +
+        padRight(formatMs(s.avgMs), 9) +
+        padRight(formatMs(s.p95Ms), 9) +
+        formatMs(s.maxMs)
+    );
+  }
+
   lines.push("");
   return lines.join("\n");
 }

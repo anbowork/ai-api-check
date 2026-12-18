@@ -7,7 +7,7 @@ export const PROVIDERS = [
     url: "https://api.anthropic.com/v1/messages",
     category: "foundation",
     isDefault: true,
-    aliases: ["claude"]
+    aliases: ["claude", "claude-code"]
   },
   {
     id: "openai",
@@ -23,7 +23,7 @@ export const PROVIDERS = [
     url: "https://generativelanguage.googleapis.com/v1beta/models",
     category: "foundation",
     isDefault: true,
-    aliases: ["google", "google-ai"]
+    aliases: ["google", "google-ai", "gemini-cli"]
   },
   {
     id: "xai",
@@ -66,6 +66,22 @@ export const PROVIDERS = [
     aliases: ["pplx"]
   },
   {
+    id: "ai21",
+    name: "AI21 Labs",
+    url: "https://api.ai21.com/studio/v1/chat/completions",
+    category: "foundation",
+    isDefault: false,
+    aliases: ["jamba"]
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    url: "https://api.deepseek.com/v1/models",
+    category: "foundation",
+    isDefault: false,
+    aliases: []
+  },
+  {
     id: "openrouter",
     name: "OpenRouter",
     url: "https://openrouter.ai/api/v1/models",
@@ -106,12 +122,28 @@ export const PROVIDERS = [
     aliases: []
   },
   {
+    id: "sambanova",
+    name: "SambaNova",
+    url: "https://api.sambanova.ai/v1/models",
+    category: "inference",
+    isDefault: false,
+    aliases: ["sambanova-ai"]
+  },
+  {
     id: "deepinfra",
     name: "DeepInfra",
     url: "https://api.deepinfra.com/v1/openai/models",
     category: "inference",
     isDefault: false,
     aliases: []
+  },
+  {
+    id: "voyage",
+    name: "Voyage AI",
+    url: "https://api.voyageai.com/v1/embeddings",
+    category: "inference",
+    isDefault: false,
+    aliases: ["voyageai"]
   },
   {
     id: "huggingface",
@@ -146,12 +178,36 @@ export const PROVIDERS = [
     aliases: []
   },
   {
+    id: "fal",
+    name: "fal.ai",
+    url: "https://api.fal.ai/v1/models",
+    category: "multimodal",
+    isDefault: false,
+    aliases: ["fal-ai"]
+  },
+  {
+    id: "bfl",
+    name: "Black Forest Labs",
+    url: "https://api.bfl.ai/v1/get_result",
+    category: "multimodal",
+    isDefault: false,
+    aliases: ["flux", "black-forest-labs"]
+  },
+  {
     id: "elevenlabs",
     name: "ElevenLabs",
     url: "https://api.elevenlabs.io/v1/voices",
     category: "multimodal",
     isDefault: false,
     aliases: ["11labs"]
+  },
+  {
+    id: "deepgram",
+    name: "Deepgram",
+    url: "https://api.deepgram.com/v1/projects",
+    category: "multimodal",
+    isDefault: false,
+    aliases: []
   },
   {
     id: "stability",
@@ -170,6 +226,14 @@ export const PROVIDERS = [
     aliases: ["runwayml"]
   },
   {
+    id: "luma",
+    name: "Luma AI",
+    url: "https://api.lumalabs.ai/dream-machine/v1/generations",
+    category: "multimodal",
+    isDefault: false,
+    aliases: ["lumalabs", "dream-machine"]
+  },
+  {
     id: "bedrock",
     name: "AWS Bedrock",
     url: "https://bedrock-runtime.us-east-1.amazonaws.com/",
@@ -178,12 +242,44 @@ export const PROVIDERS = [
     aliases: ["aws", "amazon", "aws-bedrock"]
   },
   {
-    id: "deepseek",
-    name: "DeepSeek",
-    url: "https://api.deepseek.com/v1/models",
-    category: "foundation",
+    id: "vertex",
+    name: "Google Vertex AI",
+    url: "https://us-central1-aiplatform.googleapis.com/",
+    category: "cloud",
+    isDefault: false,
+    aliases: ["gcp", "vertex-ai"]
+  },
+  {
+    id: "cloudflare-ai",
+    name: "Cloudflare AI",
+    url: "https://api.cloudflare.com/client/v4/user/tokens/verify",
+    category: "cloud",
+    isDefault: false,
+    aliases: ["cloudflare", "cf", "workers-ai"]
+  },
+  {
+    id: "cursor",
+    name: "Cursor",
+    url: "https://api2.cursor.sh/",
+    category: "dev",
     isDefault: false,
     aliases: []
+  },
+  {
+    id: "copilot",
+    name: "GitHub Copilot",
+    url: "https://api.githubcopilot.com/_ping",
+    category: "dev",
+    isDefault: false,
+    aliases: ["github-copilot"]
+  },
+  {
+    id: "windsurf",
+    name: "Windsurf",
+    url: "https://server.codeium.com/",
+    category: "dev",
+    isDefault: false,
+    aliases: ["codeium"]
   },
   {
     id: "github",
