@@ -1,124 +1,134 @@
+<div align="center">
+
 # ai-api-check
 
-[English](./README.en.md)
+**零依赖 Node.js 终端诊断 CLI — 排查 Claude Code、Codex 与 AI API 代理连通性**
 
-零外部依赖的 Node.js 命令行诊断工具，专为排查常见疑问而设计：**为什么浏览器或 `curl` 能连上 OpenAI / Claude，但 Claude Code / Codex CLI 却连不上或直接超时**。
+<p>
+  <a href="https://www.npmjs.com/package/@anbowork/ai-api-check"><img src="https://img.shields.io/npm/v/@anbowork/ai-api-check?style=flat-square&color=0581FA&labelColor=0F172A" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/@anbowork/ai-api-check"><img src="https://img.shields.io/npm/dm/@anbowork/ai-api-check?style=flat-square&color=0581FA&labelColor=0F172A" alt="npm downloads" /></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-0581FA?style=flat-square&labelColor=0F172A" alt="Node.js >= 20" />
+  <img src="https://img.shields.io/badge/dependencies-0-0581FA?style=flat-square&labelColor=0F172A" alt="Zero Dependencies" />
+</p>
 
-它会一次性审计代理环境变量冲突、操作系统代理与终端同步状态、`~/.claude/settings.json` 与 `~/.codex/config.toml` 配置（绝不读取任何 API Key），并通过 **直连 vs HTTP CONNECT vs 原生 RFC 1928 SOCKS5** 同屏对比测试 **Anthropic**、**OpenAI** 与 **Google Gemini** 端点的分段延迟，直接生成当前 Shell 可复制的修复命令和可贴进 GitHub Issue 的脱敏 Markdown 报告。
+<p>
+  <strong>简体中文</strong> ·
+  <a href="https://github.com/anbowork/ai-api-check/blob/main/README.en.md">English</a> ·
+  <a href="https://www.anbowork.com">AnBoWork 官网</a> ·
+  <a href="https://www.anbolink.com/tools/ai-api-check">网页版检测</a>
+</p>
 
-## 为什么浏览器或 `curl` 通但 AI CLI 不通
+</div>
 
-1. **系统代理未同步进终端**：浏览器会自动读取 Windows 注册表或 macOS `scutil --proxy` 系统代理，而终端里的 Node.js CLI 默认只看 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量。
-2. **`ALL_PROXY=socks5://...`**：`curl` 原生支持 SOCKS5，但 Node.js 原生 `fetch` / `undici` 默认需要 `http://` 代理。`ai-api-check` 内置了零依赖 RFC 1928 SOCKS5 客户端，可直接实测你的 SOCKS5 端口本身是否通畅。
-3. **`HTTPS_PROXY=https://127.0.0.1:7890`**：绝大多数本地代理端口接收明文 HTTP `CONNECT`，把协议头写成 `https://` 会在握手阶段失败。
-4. **大小写冲突、配置文件打架与 `NO_PROXY` 漏配**：`HTTPS_PROXY` 与 `https_proxy` 不一致、`~/.claude/settings.json` 覆盖了当前终端变量，或 `NO_PROXY` 漏掉 `localhost` 与 `127.0.0.1`，都会导致本地 MCP Server 与 OAuth 回调中断。
-5. **自定义 CA 证书路径失效**：`NODE_EXTRA_CA_CERTS` 或 `SSL_CERT_FILE` 指向了不存在的文件，会直接导致 TLS 校验失败。
+---
 
-## 快速使用
+## 3 秒快速开始
 
-无需克隆仓库或手动配置依赖，一行命令直接运行：
+无需克隆仓库或安装任何依赖，直接在终端运行：
 
 ```bash
 npx @anbowork/ai-api-check
 ```
 
-也可以全局安装后使用：
+全局安装后随时调用：
 
 ```bash
 npm install -g @anbowork/ai-api-check
 ai-api-check
 ```
 
-### 常用参数
+---
+
+## 它解决什么问题
+
+| 常见症状 | 根本原因 | `ai-api-check` 处理方式 |
+|---|---|---|
+| 浏览器能开，AI CLI 超时 | 系统代理未同步到终端变量 | 自动读取 Windows 注册表 / macOS `scutil` 并对照终端环境 |
+| `curl` 通但 Node.js 报超时 | `ALL_PROXY=socks5://` 不被 `fetch` 原生识别 | 内置零依赖 RFC 1928 SOCKS5 探针，与 HTTP `CONNECT` 分屏对比 |
+| TLS 握手直接失败 | `HTTPS_PROXY` 协议头误写成 `https://` | 精准标出协议头冲突并给出当前 Shell 修复命令 |
+| 本地 MCP / OAuth 回调中断 | `NO_PROXY` 漏掉 `localhost,127.0.0.1` 或大小写冲突 | 审计环境变量大小写与 `~/.claude/settings.json` / `~/.codex/config.toml` |
+| 自定义证书校验异常 | `NODE_EXTRA_CA_CERTS` / `SSL_CERT_FILE` 路径失效 | 检查证书文件路径是否存在并在报告中标红提示 |
+
+---
+
+## 常用参数速查
 
 ```bash
-# 仅审计代理环境变量、系统代理与 Claude/Codex 本地配置（不发起网络请求）
-npx @anbowork/ai-api-check --env-only
-
-# 一键生成脱敏的 GitHub Issue 排错 Markdown 报告
-npx @anbowork/ai-api-check --markdown
-
-# 显式通过 HTTP CONNECT 或 SOCKS5 代理实测连通性（账密自动脱敏）
-npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890
-npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:1080
-
-# 检测自定义 API 网关或中转地址
-npx @anbowork/ai-api-check --url https://api.openai.com/v1/models --url https://api.anthropic.com/v1/messages
-
-# 输出 JSON 结构化结果
-npx @anbowork/ai-api-check --json
+npx @anbowork/ai-api-check --env-only                  # 仅查环境变量与本地配置（不发网络请求）
+npx @anbowork/ai-api-check --markdown                  # 生成已脱敏的 GitHub Issue 诊断报告
+npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890   # 显式测试 HTTP CONNECT 代理
+npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:1080 # 显式测试 SOCKS5 代理
+npx @anbowork/ai-api-check --json                      # 输出结构化 JSON 结果
 ```
 
-| 参数 | 说明 |
-|---|---|
-| `--env-only` | 仅审计环境变量、系统代理与本地 CLI 配置 |
-| `--url <url>` | 指定自定义探测地址（可多次传入，覆盖默认目标） |
-| `--proxy <url>` | 显式通过指定 `http://`、`https://` 或 `socks5://` 代理进行隧道实测 |
-| `--direct-only` | 跳过自动代理 A/B 对比，仅测直连 |
-| `--no-system-proxy` | 跳过 Windows 注册表 / macOS `scutil` 系统代理检测 |
-| `--no-config` | 跳过 `~/.claude/settings.json` 与 `~/.codex/config.toml` 审计 |
-| `--timeout <ms>` | 单个目标超时毫秒数，默认 `8000` |
-| `--markdown`, `--md` | 输出可直接贴到 GitHub Issue 的脱敏 Markdown 报告 |
-| `--json` | 输出 JSON 格式结果 |
-| `-h`, `--help` | 查看帮助 |
+| 参数 | 作用说明 | 默认值 |
+|---|---|---|
+| `--env-only` | 仅审计环境变量、系统代理与 Claude/Codex 配置 | `false` |
+| `--url <url>` | 探测自定义 API 地址（可多次传入，覆盖默认目标） | Anthropic / OpenAI / Gemini |
+| `--proxy <url>` | 通过指定 `http://`、`https://` 或 `socks5://` 代理实测 | 自动读取环境 |
+| `--direct-only` | 跳过代理 A/B 对比，仅测直连 | `false` |
+| `--no-system-proxy` | 跳过 Windows 注册表 / macOS `scutil` 检测 | `false` |
+| `--no-config` | 跳过 `~/.claude/settings.json` 与 `~/.codex/config.toml` 审计 | `false` |
+| `--timeout <ms>` | 单目标超时毫秒数 | `8000` |
+| `--markdown`, `--md` | 输出脱敏 Markdown 排错报告 | `false` |
+| `--json` | 输出 JSON 结构化数据 | `false` |
 
-## 示例输出（模拟）
+<details>
+<summary>点击查看终端输出示例（模拟数据）</summary>
 
 ```text
-ai-api-check v0.2.1
+ai-api-check v0.2.2
 ===================
 
 1. Proxy & AI Environment Audit
   HTTPS_PROXY              https://***:***@127.0.0.1:7890
   ALL_PROXY                socks5://127.0.0.1:1080
-
   OS System Proxy (windows-registry): ENABLED -> http://127.0.0.1:7890
 
 2. Local CLI Config Inspection (No Keys Read)
   Claude settings.json: found (no proxy/base_url env overrides)
   Codex config.toml: found (provider=default, official endpoint)
 
-  [WARN] HTTPS_PROXY_SCHEME: HTTPS_PROXY uses an https:// scheme, whereas most local proxy listeners expect http://.
-         Hint: If your local proxy port speaks plain HTTP CONNECT, change the scheme from https:// to http://.
-  [WARN] SOCKS_IN_NODE: ALL_PROXY uses socks5:, which curl supports but Node.js native fetch/undici does not handle natively.
-         Hint: Use an http:// local proxy endpoint for Node.js CLIs, or route requests through a local HTTP CONNECT bridge.
+  [WARN] HTTPS_PROXY_SCHEME: HTTPS_PROXY uses https://; local listeners usually expect http://.
+  [WARN] SOCKS_IN_NODE: ALL_PROXY uses socks5:, which Node.js fetch/undici does not handle natively.
 
 3. Endpoint Connectivity & Handshake Latency
   Mode    Target       Result      DNS      TCP      TLS      TTFB     Total
   ----------------------------------------------------------------------------
   direct  Anthropic    TIMEOUT     12.1ms   -        -        -        8001.2ms
   env     Anthropic    OK (401)    -        3.2ms    51.4ms   60.1ms   119.5ms
-    proxy=http://127.0.0.1:7890 | tunnel=4.8ms | tls=TLSv1.3 | issuer=Google Trust Services
 
 4. Suggested Fix Commands
-  # Change HTTPS_PROXY scheme from https:// to http:// (if proxy listener expects HTTP CONNECT)
   $env:HTTPS_PROXY = "http://***:***@127.0.0.1:7890"
 ```
 
-## 安全与单测
+</details>
 
-- **绝不触碰 API 密钥**：不会读取或输出 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`，以及 `~/.claude/settings.json` / `~/.codex/config.toml` 中的任何密钥字段。
-- **代理账密自动脱敏**：终端文本、Markdown 报告与 JSON 输出均会把代理 URL 中的用户名和密码替换为 `***`。
-- **本地单元测试**：运行 `npm test`（全部基于本机回环 HTTP、HTTP 代理与 RFC 1928 SOCKS5 服务端，不依赖外网）。
+---
 
-## 配套免费网页版诊断工具（免登录）
+## 隐私与安全边界
 
-用 `ai-api-check` 排完本地终端代理后，如果需要继续检查出口 IP 是否在 AI 支持地区、是否存在 DNS/WebRTC 泄漏，或批量测试代理连通性，可以直接使用 [AnBo 免费网络工具箱](https://www.anbolink.com/zh/tools)：
+- **绝不触碰 API 密钥**：运行时不读取、不打印 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY` 及配置文件中的任何密钥字段。
+- **代理账密自动脱敏**：终端表格、Markdown 与 JSON 输出均会将代理用户名与密码自动替换为 `***`。
+- **纯本地回环单测**：运行 `npm test` 仅在 `127.0.0.1` 回环启动测试服务，不依赖外部网络。
 
-- [主流 AI 服务支持地区对照表](https://www.anbolink.com/zh/tools/ai-supported-regions) — 一屏对比 Claude、ChatGPT、Gemini、Grok 的官方支持国家与地区
-- [AI 出口 IP 与 ASN 检测](https://www.anbolink.com/zh/tools/claude-ip-check) — 检测当前出口 IP 类型、ASN 与地区合规性
-- [SOCKS5 / HTTP 代理批量检测](https://www.anbolink.com/zh/tools/socks5-proxy-test) — 一次批量测 20 条代理连通性与延迟
-- [DNS 与 WebRTC 泄漏检测](https://www.anbolink.com/zh/tools/dns-leak) — 核对当前解析 DNS 与真实出口是否一致
+---
 
-## 相关资源
+## 配套产品与在线工具
 
-本项目由 [AnBoWork](https://www.anbowork.com/zh) 维护。如果你希望免除本地环境变量与代理排查，直接使用集原厂订阅、API 中转与固定住宅 IP 出口于一体的桌面 AI 工作台，可了解：
+本项目由 **[AnBoWork](https://www.anbowork.com/zh)** 开源维护。如果你希望免除繁琐的本地环境变量与代理维护，直接使用集成原厂 AI 订阅、API 中转与固定住宅 IP 出口的桌面工作台，或使用浏览器在线辅助诊断：
 
-- [AnBoWork 中文官网](https://www.anbowork.com/zh)
-- [Claude Code 桌面图形界面方案](https://www.anbowork.com/zh/claude-code-gui)
-- [Codex API 中转方案](https://www.anbowork.com/zh/codex-relay)
-- [Claude 固定住宅 IP 出口方案](https://www.anbowork.com/zh/claude-fixed-ip)
+| 产品 / 工具 | 适用场景 | 直达入口 |
+|---|---|---|
+| **AnBoWork 桌面工作台** | 统一管理 Claude、Codex 与 AI 订阅及会话环境 | [anbowork.com/zh](https://www.anbowork.com/zh) |
+| **Claude Code 桌面端** | 图形化使用 Claude Code，免除命令行代理冲突 | [anbowork.com/zh/claude-code-gui](https://www.anbowork.com/zh/claude-code-gui) |
+| **Codex API 中转方案** | 稳定接入 Codex / OpenAI API | [anbowork.com/zh/codex-relay](https://www.anbowork.com/zh/codex-relay) |
+| **Claude 固定住宅 IP 方案** | 独立住宅 IP 出口与一致性对齐 | [anbowork.com/zh/claude-fixed-ip](https://www.anbowork.com/zh/claude-fixed-ip) |
+| **AI CLI 在线排查配套页** | 浏览器一键查当前出口 IP、ASN 与 AI 支持地区 | [anbolink.com/tools/ai-api-check](https://www.anbolink.com/tools/ai-api-check) |
+| **AI 服务支持地区总表** | 一屏对比 Claude、ChatGPT、Gemini、Grok 开放国家 | [anbolink.com/tools/ai-supported-regions](https://www.anbolink.com/tools/ai-supported-regions) |
 
-## 开源协议
+---
 
-[MIT](./LICENSE)
+<div align="center">
+  <a href="https://github.com/anbowork/ai-api-check/blob/main/LICENSE">MIT License</a> · Maintained by <a href="https://www.anbowork.com">AnBoWork</a>
+</div>

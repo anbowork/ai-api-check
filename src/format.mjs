@@ -15,7 +15,7 @@ function combineIssues(envAudit, configAudit) {
  * Format audit, config, A/B probe, and shell fix results into readable terminal text.
  */
 export function formatReport({
-  version = "0.2.1",
+  version = "0.2.2",
   envAudit,
   configAudit = null,
   systemProxy = null,
@@ -156,7 +156,7 @@ export function formatReport({
  * Format a redacted GitHub-Issue-ready Markdown report.
  */
 export function formatMarkdownReport({
-  version = "0.2.1",
+  version = "0.2.2",
   envAudit,
   configAudit = null,
   systemProxy = null,
