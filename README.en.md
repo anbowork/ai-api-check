@@ -18,7 +18,24 @@
   <a href="https://www.anbolink.com/tools/ai-api-check">Web Companion</a>
 </p>
 
+<p>
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif" alt="ai-api-check interactive terminal demo" width="900" />
+</p>
+
 </div>
+
+---
+
+## Why `ai-api-check` Outperforms Generic Tools
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png" alt="ai-api-check vs curl, claude doctor, and httpstat" width="900" />
+</p>
+
+- **Pinpoints root causes instead of raw socket errors** — Automatically discovers local Clash, Clash Verge, v2rayN, Surge, and Hiddify ports (`7890`, `7897`, `10808`, `10809`, etc.) and prints ready-to-paste shell fix commands.
+- **Detects hidden TUN & corporate MITM traps** — Flags `198.18.0.0/15` TUN **Fake-IP** routing and **Zscaler / Netskope / Charles / mitmproxy** TLS interception issuers automatically.
+- **Side-by-side Direct vs HTTP CONNECT vs RFC 1928 SOCKS5** — Built-in zero-dependency SOCKS5 & TLS timing probes separate DNS, TCP, tunnel, TLS, and TTFB latency clearly.
+- **Zero dependencies & zero secret access** — Never touches API keys; proxy credentials are always masked as `***` across terminal, Markdown, and JSON outputs.
 
 ---
 
@@ -29,6 +46,16 @@ Run directly with zero setup or repository cloning:
 ```bash
 npx @anbowork/ai-api-check
 ```
+
+Probe all 7 major AI & developer endpoints at once (`--all`):
+
+```bash
+npx @anbowork/ai-api-check --all
+```
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png" alt="ai-api-check --all probing 7 AI API providers" width="900" />
+</p>
 
 Or install globally:
 
@@ -41,13 +68,10 @@ ai-api-check
 
 ## What It Diagnoses
 
-| Scenario | Root Cause & How `ai-api-check` Helps |
-|---|---|
-| `OS Proxy` | Reads Windows Registry / macOS `scutil` settings and compares with shell env vars |
-| `SOCKS5` | `ALL_PROXY=socks5://` is unsupported by Node `fetch`; runs a built-in RFC 1928 probe side by side with HTTP `CONNECT` |
-| `Scheme` | Flags `HTTPS_PROXY=https://` TLS failures and prints shell-ready fix commands |
-| `Config` | Audits `NO_PROXY` (`localhost,127.0.0.1`), case mismatches, and `~/.claude` / `~/.codex` files |
-| `CA Cert` | Verifies whether `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE` target files exist |
+- **OS proxy & local port mismatch** — Reads Windows Registry / macOS `scutil` settings and scans active local proxy ports when shell env vars are missing.
+- **SOCKS5 in Node.js** — `ALL_PROXY=socks5://` is ignored by native Node `fetch`; runs a built-in RFC 1928 probe side by side with HTTP `CONNECT`.
+- **Scheme & case conflicts** — Flags `HTTPS_PROXY=https://` TLS failures, uppercase/lowercase variable drift, and missing `localhost,127.0.0.1` entries in `NO_PROXY`.
+- **CLI configs, Fake-IP & custom CA certs** — Audits `~/.claude/settings.json`, `~/.codex/config.toml`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, Fake-IP DNS results, and MITM certificate issuers.
 
 ---
 
@@ -57,40 +81,42 @@ ai-api-check
 # Audit env vars, OS proxy, and CLI configs only (no network requests)
 npx @anbowork/ai-api-check --env-only
 
+# Probe 7 AI & developer endpoints (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, xAI, GitHub)
+npx @anbowork/ai-api-check --all
+
 # Generate a redacted Markdown report for GitHub Issues
 npx @anbowork/ai-api-check --markdown
 
 # Probe explicitly via HTTP CONNECT or SOCKS5 proxy
-npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890
-npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:1080
-
-# Emit structured JSON for scripts and CI
-npx @anbowork/ai-api-check --json
+npx @anbowork/ai-api-check --proxy http://127.0.0.1:7897
+npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:10808
 ```
 
-| Flag | Description |
-|---|---|
-| `--env-only` | Only inspect env vars, OS proxy, and CLI config files (default: `false`) |
-| `--url` | Accepts `<url>` to probe a custom endpoint, repeatable (default: Anthropic / OpenAI / Gemini) |
-| `--proxy` | Accepts `<url>` to probe via explicit `http://`, `https://`, or `socks5://` proxy (default: auto-detected env) |
-| `--direct-only` | Skip proxy A/B checks and run direct probes only (default: `false`) |
-| `--no-system-proxy` | Skip Windows Registry / macOS `scutil` system proxy check (default: `false`) |
-| `--no-config` | Skip `~/.claude/settings.json` and `~/.codex/config.toml` audit (default: `false`) |
-| `--timeout` | Accepts `<ms>` for per-target timeout in milliseconds (default: `8000`) |
-| `--markdown` | Alias `--md`, output redacted Markdown report (default: `false`) |
-| `--json` | Output structured JSON (default: `false`) |
+- `--env-only` — Only inspect env vars, OS proxy, and CLI config files (default: `false`)
+- `--all` — Probe 7 extended endpoints (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, xAI, GitHub)
+- `--url <url>` — Probe a custom endpoint, repeatable (overrides default targets)
+- `--proxy <url>` — Probe via explicit `http://`, `https://`, or `socks5://` proxy
+- `--direct-only` — Skip proxy A/B checks and run direct probes only (default: `false`)
+- `--no-system-proxy` — Skip Windows Registry / macOS `scutil` system proxy check (default: `false`)
+- `--no-port-scan` — Skip local proxy port auto-discovery (default: `false`)
+- `--no-config` — Skip `~/.claude/settings.json` and `~/.codex/config.toml` audit (default: `false`)
+- `--timeout <ms>` — Per-target timeout in milliseconds (default: `8000`)
+- `--markdown` / `--md` — Output redacted Markdown report (default: `false`)
+- `--json` — Output structured JSON including local port scan and per-hop timings
+- `--no-color` — Disable ANSI color output (auto-disabled in pipes / `NO_COLOR`)
 
 <details>
-<summary>View example terminal output (simulated)</summary>
+<summary>View example terminal output (v0.3.0)</summary>
 
 ```text
-ai-api-check v0.2.4
+ai-api-check v0.3.0
 ===================
 
 1. Proxy & AI Environment Audit
-  HTTPS_PROXY              https://***:***@127.0.0.1:7890
-  ALL_PROXY                socks5://127.0.0.1:1080
-  OS System Proxy (windows-registry): ENABLED -> http://127.0.0.1:7890
+  HTTPS_PROXY              https://***:***@127.0.0.1:7897
+  ALL_PROXY                socks5://127.0.0.1:10808
+  OS System Proxy (windows-registry): ENABLED -> http://127.0.0.1:7897
+  Local Proxy Ports: http://127.0.0.1:7897 (Clash Verge), socks5://127.0.0.1:10808 (v2rayN)
 
 2. Local CLI Config Inspection (No Keys Read)
   Claude settings.json: found (no proxy/base_url env overrides)
@@ -103,10 +129,13 @@ ai-api-check v0.2.4
   Mode    Target       Result      DNS      TCP      TLS      TTFB     Total
   ----------------------------------------------------------------------------
   direct  Anthropic    TIMEOUT     12.1ms   -        -        -        8001.2ms
-  env     Anthropic    OK (401)    -        3.2ms    51.4ms   60.1ms   119.5ms
+  env     Anthropic    OK (401)    -        3.1ms    51.4ms   60.1ms   119.5ms
+    proxy=http://***:***@127.0.0.1:7897 | tls=TLSv1.3 | issuer=Google Trust Services
 
 4. Suggested Fix Commands
-  export HTTPS_PROXY="http://***:***@127.0.0.1:7890"
+  export HTTPS_PROXY="http://***:***@127.0.0.1:7897"
+
+Verdict: ACTION REQUIRED (1 unreachable target(s), 2 warning(s))
 ```
 
 </details>
@@ -115,9 +144,9 @@ ai-api-check v0.2.4
 
 ## Privacy & Security
 
-- **Zero API keys read**: Never reads or prints `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or tokens inside CLI config files.
-- **Automatic credential redaction**: Usernames and passwords in proxy URLs are masked as `***` across terminal, Markdown, and JSON outputs.
-- **Local loopback tests**: Running `npm test` uses local `127.0.0.1` loopback servers only.
+- **Zero API keys read** — Never reads or prints `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or tokens inside CLI config files.
+- **Automatic credential redaction** — Usernames and passwords in proxy URLs are masked as `***` across terminal, Markdown, and JSON outputs.
+- **Local loopback tests** — Running `npm test` uses local `127.0.0.1` loopback servers only.
 
 ---
 

@@ -10,6 +10,52 @@ export const DEFAULT_TARGETS = [
   { name: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta/models" }
 ];
 
+export const EXTENDED_TARGETS = [
+  ...DEFAULT_TARGETS,
+  { name: "OpenRouter", url: "https://openrouter.ai/api/v1/models" },
+  { name: "DeepSeek", url: "https://api.deepseek.com/v1/models" },
+  { name: "xAI", url: "https://api.x.ai/v1/models" },
+  { name: "GitHub", url: "https://api.github.com/zen" }
+];
+
+const SUSPICIOUS_ISSUER_PATTERNS = [
+  "zscaler",
+  "netskope",
+  "charles",
+  "mitmproxy",
+  "fiddler",
+  "proxyman",
+  "burp",
+  "clash"
+];
+
+/**
+ * Detect RFC 2544 benchmarking IP space (198.18.0.0/15) commonly used by TUN Fake-IP modes.
+ */
+export function isFakeIp(ip) {
+  const str = String(ip || "").trim();
+  const match = str.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!match) return false;
+  const octets = match.slice(1).map(Number);
+  if (octets.some((n) => n < 0 || n > 255)) return false;
+  return octets[0] === 198 && (octets[1] === 18 || octets[1] === 19);
+}
+
+/**
+ * Flag common corporate MITM or local debugging proxy TLS certificate issuers.
+ */
+export function detectSuspiciousIssuer(issuer) {
+  const text = String(issuer || "").trim();
+  if (!text) return null;
+  const lower = text.toLowerCase();
+  for (const pattern of SUSPICIOUS_ISSUER_PATTERNS) {
+    if (lower.includes(pattern)) {
+      return pattern;
+    }
+  }
+  return null;
+}
+
 const SOCKS5_SCHEMES = new Set(["socks5:", "socks5h:", "socks:"]);
 
 function roundMs(value) {
@@ -218,7 +264,7 @@ function negotiateConnectTunnel({ socket, targetHost, targetPort, proxyUrl, dead
     const headers = [
       `CONNECT ${targetHost}:${targetPort} HTTP/1.1`,
       `Host: ${targetHost}:${targetPort}`,
-      "User-Agent: ai-api-check/0.2.4"
+      "User-Agent: ai-api-check/0.3.0"
     ];
     if (proxyUrl.username || proxyUrl.password) {
       const rawUser = decodeURIComponent(proxyUrl.username);
@@ -539,6 +585,8 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
     mode: resolvedMode,
     viaProxy: proxy ? redactUrl(proxy) : null,
     reachable: false,
+    resolvedIp: null,
+    fakeIpDetected: false,
     httpStatus: null,
     dnsMs: null,
     tcpMs: null,
@@ -547,6 +595,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
     tlsProtocol: null,
     alpn: null,
     tlsIssuer: null,
+    suspiciousTlsIssuer: null,
     ttfbMs: null,
     totalMs: null,
     errorCode: null,
@@ -607,13 +656,14 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
           result.tlsProtocol = tlsSocket.getProtocol() || null;
           result.alpn = tlsSocket.alpnProtocol || "http/1.1";
           result.tlsIssuer = extractTlsIssuer(tlsSocket);
+          result.suspiciousTlsIssuer = detectSuspiciousIssuer(result.tlsIssuer);
           activeSocket = tlsSocket;
         }
 
         const req = [
           `GET ${pathWithQuery} HTTP/1.1`,
           `Host: ${targetUrl.host}`,
-          "User-Agent: ai-api-check/0.2.4",
+          "User-Agent: ai-api-check/0.3.0",
           "Accept: application/json",
           "Connection: close",
           "",
@@ -649,12 +699,13 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
           result.tlsProtocol = tlsSocket.getProtocol() || null;
           result.alpn = tlsSocket.alpnProtocol || "http/1.1";
           result.tlsIssuer = extractTlsIssuer(tlsSocket);
+          result.suspiciousTlsIssuer = detectSuspiciousIssuer(result.tlsIssuer);
           activeSocket = tlsSocket;
 
           const req = [
             `GET ${pathWithQuery} HTTP/1.1`,
             `Host: ${targetUrl.host}`,
-            "User-Agent: ai-api-check/0.2.4",
+            "User-Agent: ai-api-check/0.3.0",
             "Accept: application/json",
             "Connection: close",
             "",
@@ -668,7 +719,7 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
           const proxyHeaders = [
             `GET ${targetUrl.href} HTTP/1.1`,
             `Host: ${targetUrl.host}`,
-            "User-Agent: ai-api-check/0.2.4",
+            "User-Agent: ai-api-check/0.3.0",
             "Accept: application/json",
             "Proxy-Connection: close",
             "Connection: close"
@@ -694,6 +745,8 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
       const dnsStart = performance.now();
       const lookupRes = await dns.lookup(targetUrl.hostname);
       result.dnsMs = roundMs(performance.now() - dnsStart);
+      result.resolvedIp = lookupRes.address || null;
+      result.fakeIpDetected = isFakeIp(result.resolvedIp);
 
       const tcpStart = performance.now();
       const rawSocket = await connectTcp({
@@ -716,13 +769,14 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
         result.tlsProtocol = tlsSocket.getProtocol() || null;
         result.alpn = tlsSocket.alpnProtocol || "http/1.1";
         result.tlsIssuer = extractTlsIssuer(tlsSocket);
+        result.suspiciousTlsIssuer = detectSuspiciousIssuer(result.tlsIssuer);
         activeSocket = tlsSocket;
       }
 
       const req = [
         `GET ${pathWithQuery} HTTP/1.1`,
         `Host: ${targetUrl.host}`,
-        "User-Agent: ai-api-check/0.2.4",
+        "User-Agent: ai-api-check/0.3.0",
         "Accept: application/json",
         "Connection: close",
         "",

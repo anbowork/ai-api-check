@@ -4,6 +4,7 @@ import {
   auditCliConfigs,
   auditProxyEnv,
   DEFAULT_TARGETS,
+  EXTENDED_TARGETS,
   detectShell,
   detectSystemProxy,
   formatMarkdownReport,
@@ -11,6 +12,7 @@ import {
   generateFixCommands,
   probeEndpoint,
   resolveAutoProxy,
+  scanLocalProxyPorts,
   shouldBypassProxy
 } from "../src/index.mjs";
 
@@ -28,14 +30,17 @@ Usage:
 
 Options:
   --env-only          Audit environment and configs without network probes
+  --all               Probe extended AI providers (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, xAI, GitHub)
   --url <url>         Probe a custom URL (repeatable; replaces default targets)
   --proxy <url>       Force probing via a specific HTTP CONNECT or SOCKS5 proxy
   --direct-only       Only run direct probes (skip auto-detected proxy A/B check)
   --no-system-proxy   Skip OS system proxy detection (Windows registry / macOS scutil)
+  --no-port-scan      Skip local proxy port auto-discovery (7890, 7897, 10808, ...)
   --no-config         Skip ~/.claude/settings.json and ~/.codex/config.toml inspection
   --timeout <ms>      Per-target timeout in milliseconds (default: 8000)
   --markdown, --md    Print redacted GitHub-Issue-ready Markdown report
   --json              Print machine-readable JSON output
+  --no-color          Disable ANSI color output
   -v, --version       Print version
   -h, --help          Show this help message
 `);
@@ -44,14 +49,17 @@ Options:
 function parseArgs(argv) {
   const opts = {
     envOnly: false,
+    all: false,
     urls: [],
     proxy: null,
     directOnly: false,
     noSystemProxy: false,
+    noPortScan: false,
     noConfig: false,
     timeoutMs: 8000,
     markdown: false,
     json: false,
+    noColor: false,
     help: false,
     version: false
   };
@@ -60,16 +68,22 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--env-only") {
       opts.envOnly = true;
+    } else if (arg === "--all") {
+      opts.all = true;
     } else if (arg === "--direct-only") {
       opts.directOnly = true;
     } else if (arg === "--no-system-proxy") {
       opts.noSystemProxy = true;
+    } else if (arg === "--no-port-scan") {
+      opts.noPortScan = true;
     } else if (arg === "--no-config") {
       opts.noConfig = true;
     } else if (arg === "--markdown" || arg === "--md") {
       opts.markdown = true;
     } else if (arg === "--json") {
       opts.json = true;
+    } else if (arg === "--no-color") {
+      opts.noColor = true;
     } else if (arg === "-h" || arg === "--help") {
       opts.help = true;
     } else if (arg === "-v" || arg === "--version") {
@@ -118,7 +132,10 @@ async function main() {
   }
 
   const envAudit = auditProxyEnv(process.env);
-  const systemProxy = opts.noSystemProxy ? null : await detectSystemProxy();
+  const [systemProxy, localProxies] = await Promise.all([
+    opts.noSystemProxy ? Promise.resolve(null) : detectSystemProxy(),
+    opts.noPortScan ? Promise.resolve([]) : scanLocalProxyPorts()
+  ]);
   const configAudit = opts.noConfig
     ? null
     : auditCliConfigs({ env: process.env, systemProxy });
@@ -128,12 +145,14 @@ async function main() {
     envAudit,
     configAudit,
     systemProxy,
+    localProxies,
     shell,
     env: process.env
   });
 
   let probes = [];
   if (!opts.envOnly) {
+    const defaultList = opts.all ? EXTENDED_TARGETS : DEFAULT_TARGETS;
     const targets = opts.urls.length > 0
       ? opts.urls.map((url) => {
           try {
@@ -142,7 +161,7 @@ async function main() {
             return { name: url, url };
           }
         })
-      : DEFAULT_TARGETS;
+      : defaultList;
 
     if (opts.proxy) {
       probes = await Promise.all(
@@ -200,6 +219,7 @@ async function main() {
           version: pkg.version,
           envOnly: opts.envOnly,
           systemProxy,
+          localProxies,
           envAudit,
           configAudit,
           probes,
@@ -216,21 +236,25 @@ async function main() {
         envAudit,
         configAudit,
         systemProxy,
+        localProxies,
         probes,
         fixCommands,
         envOnly: opts.envOnly
       })
     );
   } else {
+    const useColor = Boolean(process.stdout.isTTY) && !opts.noColor && !("NO_COLOR" in process.env);
     process.stdout.write(
       formatReport({
         version: pkg.version,
         envAudit,
         configAudit,
         systemProxy,
+        localProxies,
         probes,
         fixCommands,
-        envOnly: opts.envOnly
+        envOnly: opts.envOnly,
+        color: useColor
       })
     );
   }

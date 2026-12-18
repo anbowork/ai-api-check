@@ -8,17 +8,22 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
+  EXTENDED_TARGETS,
   auditCliConfigs,
   auditProxyEnv,
   detectShell,
+  detectSuspiciousIssuer,
   formatMarkdownReport,
+  formatReport,
   generateFixCommands,
+  isFakeIp,
   matchesNoProxy,
   parseCodexConfigToml,
   parseMacScutilProxy,
   parseWindowsRegProxy,
   probeEndpoint,
-  redactUrl
+  redactUrl,
+  scanLocalProxyPorts
 } from "../src/index.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -420,4 +425,86 @@ test("CLI --env-only --json and --markdown report findings and exit codes accura
   assert.equal(errRun.status, 1);
   const errParsed = JSON.parse(errRun.stdout);
   assert.equal(errParsed.envAudit.issues.some((i) => i.code === "INVALID_PROXY_URL"), true);
+});
+
+test("scanLocalProxyPorts discovers listening loopback ports and generates LOCAL_PROXY_DISCOVERED fix", async () => {
+  const srv = net.createServer((sock) => sock.destroy());
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const openPort = srv.address().port;
+
+  const closed = net.createServer();
+  await new Promise((resolve) => closed.listen(0, "127.0.0.1", resolve));
+  const closedPort = closed.address().port;
+  await new Promise((resolve) => closed.close(resolve));
+
+  try {
+    const discovered = await scanLocalProxyPorts({
+      ports: [
+        { port: closedPort, label: "Closed", scheme: "http" },
+        { port: openPort, label: "MockClash", scheme: "http" }
+      ],
+      timeoutMs: 300
+    });
+    assert.equal(discovered.length, 1);
+    assert.equal(discovered[0].port, openPort);
+    assert.equal(discovered[0].suggestedUrl, `http://127.0.0.1:${openPort}`);
+
+    const emptyEnvAudit = auditProxyEnv({});
+    const fixes = generateFixCommands({
+      envAudit: emptyEnvAudit,
+      localProxies: discovered,
+      shell: "bash",
+      env: {}
+    });
+    assert.equal(fixes.some((f) => f.code === "LOCAL_PROXY_DISCOVERED"), true);
+    assert.equal(fixes[0].commands.some((c) => c.includes(`http://127.0.0.1:${openPort}`)), true);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
+
+test("isFakeIp and detectSuspiciousIssuer identify TUN Fake-IPs and MITM proxy certificates", () => {
+  assert.equal(isFakeIp("198.18.0.1"), true);
+  assert.equal(isFakeIp("198.19.255.254"), true);
+  assert.equal(isFakeIp("198.51.100.1"), false);
+  assert.equal(isFakeIp("8.8.8.8"), false);
+  assert.equal(isFakeIp("not-an-ip"), false);
+
+  assert.equal(detectSuspiciousIssuer("CN=Zscaler Intermediate Root CA"), "zscaler");
+  assert.equal(detectSuspiciousIssuer("mitmproxy"), "mitmproxy");
+  assert.equal(detectSuspiciousIssuer("DigiCert Global G2 TLS RSA SHA256 2020 CA1"), null);
+});
+
+test("EXTENDED_TARGETS includes 7 providers and formatReport renders ANSI colors and Verdict when enabled", () => {
+  assert.equal(EXTENDED_TARGETS.length, 7);
+  const envAudit = auditProxyEnv({});
+  const colored = formatReport({
+    envAudit,
+    localProxies: [{ port: 7897, label: "Clash Verge", suggestedUrl: "http://127.0.0.1:7897" }],
+    probes: [
+      {
+        name: "Anthropic",
+        url: "https://api.anthropic.com/v1/messages",
+        mode: "direct",
+        reachable: true,
+        httpStatus: 401,
+        dnsMs: 12.1,
+        tcpMs: 22.0,
+        tlsMs: 41.5,
+        ttfbMs: 55.2,
+        totalMs: 130.8,
+        resolvedIp: "198.18.0.2",
+        fakeIpDetected: true,
+        suspiciousTlsIssuer: "charles"
+      }
+    ],
+    envOnly: false,
+    color: true
+  });
+
+  const stripped = colored.replace(/\x1b\[[0-9;]*m/g, "");
+  assert.equal(colored.includes("\x1b["), true);
+  assert.equal(stripped.includes("fake-ip=198.18.0.2"), true);
+  assert.equal(stripped.includes("mitm-cert=charles"), true);
+  assert.equal(stripped.includes("Verdict: HEALTHY"), true);
 });

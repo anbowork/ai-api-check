@@ -1,6 +1,6 @@
 {
   "name": "@anbowork/ai-api-check",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "description": "零依赖 Node.js 诊断 CLI：排查代理环境变量冲突、系统代理、Claude/Codex 配置及 OpenAI/Anthropic/Gemini API 连通性。",
   "type": "module",
   "main": "./src/index.mjs",

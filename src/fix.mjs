@@ -33,6 +33,7 @@ export function generateFixCommands({
   envAudit,
   configAudit,
   systemProxy = null,
+  localProxies = [],
   shell = detectShell(),
   env = process.env
 }) {
@@ -59,6 +60,23 @@ export function generateFixCommands({
       title: "Export your OS system proxy into the current terminal session",
       commands: lines
     });
+  } else if (!codes.has("SYSTEM_PROXY_NOT_IN_SHELL") && Array.isArray(localProxies) && localProxies.length > 0) {
+    const hasShellProxy = Object.keys(envAudit?.variables || {}).some((k) => /proxy/i.test(k));
+    if (!hasShellProxy) {
+      const preferred =
+        localProxies.find((p) => String(p.suggestedUrl || "").startsWith("http://")) || localProxies[0];
+      if (preferred?.suggestedUrl) {
+        suggestions.push({
+          code: "LOCAL_PROXY_DISCOVERED",
+          title: `Export discovered local proxy (${preferred.label}) into your terminal`,
+          commands: [
+            makeSetEnvCmd(shell, "HTTP_PROXY", preferred.suggestedUrl),
+            makeSetEnvCmd(shell, "HTTPS_PROXY", preferred.suggestedUrl),
+            makeSetEnvCmd(shell, "NO_PROXY", "localhost,127.0.0.1,::1")
+          ]
+        });
+      }
+    }
   }
 
   if (codes.has("HTTPS_PROXY_SCHEME")) {

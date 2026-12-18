@@ -2,7 +2,7 @@
 
 # ai-api-check
 
-**零依赖 Node.js 终端诊断 CLI — 排查 Claude Code、Codex 与 AI API 代理连通性**
+**零依赖 Node.js 终端诊断 CLI — 一行命令排查 Claude Code、Codex 与 AI API 代理连通性**
 
 <p>
   <a href="https://www.npmjs.com/package/@anbowork/ai-api-check"><img src="https://img.shields.io/npm/v/@anbowork/ai-api-check?style=flat-square&color=0581FA&labelColor=0F172A" alt="npm version" /></a>
@@ -18,7 +18,24 @@
   <a href="https://www.anbolink.com/tools/ai-api-check">网页版检测</a>
 </p>
 
+<p>
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif" alt="ai-api-check 终端诊断动态演示" width="900" />
+</p>
+
 </div>
+
+---
+
+## 为什么选择 `ai-api-check`（对比主流工具）
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png" alt="ai-api-check 对比 curl、claude doctor 与 httpstat" width="900" />
+</p>
+
+- **不止测端口通不通，直接定位根本原因** — 自动扫描本机 Clash / Clash Verge / v2rayN / Surge / Hiddify 监听端口（`7890`、`7897`、`10808`、`10809` 等），未设终端代理变量时直接给出可复制的一行修复命令。
+- **识别隐蔽网络陷阱（同类 CLI 普遍缺失）** — 自动标出 TUN 虚拟网卡 **Fake-IP（`198.18.0.0/15`）** 导致的假连通，以及 **Zscaler / Netskope / Charles / mitmproxy** 等企业 MITM 抓包中间人证书拦截。
+- **直连 vs HTTP CONNECT vs 原生 SOCKS5 同屏对比** — 内置零依赖 RFC 1928 SOCKS5 客户端与 TLS 分段探针，一眼看清到底是 DNS、TCP、代理隧道、TLS 还是首包 TTFB 卡住。
+- **零依赖、零密钥读取** — 不引入任何第三方 npm 包，运行时绝不触碰任何 API Key，所有代理账密自动替换为 `***`。
 
 ---
 
@@ -29,6 +46,16 @@
 ```bash
 npx @anbowork/ai-api-check
 ```
+
+一次探测 7 大主流 AI 与开发端点（Anthropic、OpenAI、Gemini、OpenRouter、DeepSeek、xAI、GitHub）：
+
+```bash
+npx @anbowork/ai-api-check --all
+```
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png" alt="ai-api-check --all 多厂商 AI API 延迟实测" width="900" />
+</p>
 
 全局安装后随时调用：
 
@@ -41,56 +68,55 @@ ai-api-check
 
 ## 它解决什么问题
 
-| 排查场景 | 根因定位与处理方式 |
-|---|---|
-| `系统代理` | 读取 Windows 注册表 / macOS `scutil` 代理设置，对照终端环境变量 |
-| `SOCKS5` | `ALL_PROXY=socks5://` 不被 Node `fetch` 原生识别，内置 RFC 1928 探针与 HTTP `CONNECT` 同屏对比 |
-| `协议误配` | 标出 `HTTPS_PROXY=https://` 导致的 TLS 握手失败，直接生成当前 Shell 修复命令 |
-| `配置冲突` | 审计 `NO_PROXY` 漏配 `localhost,127.0.0.1`、大小写变量冲突与 `~/.claude` / `~/.codex` 配置 |
-| `证书校验` | 检查 `NODE_EXTRA_CA_CERTS` / `SSL_CERT_FILE` 指向的证书文件是否存在 |
+- **系统代理未同步终端** — 自动读取 Windows 注册表 / macOS `scutil` 代理设置与本机常见代理软件端口，对照终端环境变量生成当前 Shell 修复命令。
+- **SOCKS5 协议不兼容** — `ALL_PROXY=socks5://` 不被 Node.js `fetch` 原生识别；工具内置 RFC 1928 探针与 HTTP `CONNECT` 同屏对比，快速验证代理端本身是否健康。
+- **协议头与大小写冲突** — 精准标出 `HTTPS_PROXY=https://` 引发的 TLS 握手失败、`HTTP_PROXY` 与 `http_proxy` 不一致，以及 `NO_PROXY` 漏配 `localhost,127.0.0.1`。
+- **本地 CLI 配置与证书异常** — 审计 `~/.claude/settings.json`、`~/.codex/config.toml`、`NODE_EXTRA_CA_CERTS` 与 `SSL_CERT_FILE`，并自动标出 Fake-IP TUN 与 MITM 抓包证书。
 
 ---
 
 ## 常用参数速查
 
 ```bash
-# 仅查环境变量与本地配置（不发网络请求）
+# 仅审计环境变量与本地配置（不发网络请求）
 npx @anbowork/ai-api-check --env-only
 
-# 生成已脱敏的 GitHub Issue 诊断报告
+# 一键实测 7 大 AI 厂商与 GitHub API 连通性
+npx @anbowork/ai-api-check --all
+
+# 生成已脱敏的 GitHub Issue Markdown 诊断报告
 npx @anbowork/ai-api-check --markdown
 
 # 显式指定 HTTP CONNECT 或 SOCKS5 代理端口实测
-npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890
-npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:1080
-
-# 输出结构化 JSON 结果
-npx @anbowork/ai-api-check --json
+npx @anbowork/ai-api-check --proxy http://127.0.0.1:7897
+npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:10808
 ```
 
-| 参数 | 说明 |
-|---|---|
-| `--env-only` | 仅审计环境变量、系统代理与 Claude/Codex 配置（默认关闭） |
-| `--url` | 传入 `<url>` 探测自定义 API 地址，可多次传入覆盖默认目标（默认 Anthropic / OpenAI / Gemini） |
-| `--proxy` | 传入 `<url>` 通过指定 `http://`、`https://` 或 `socks5://` 代理实测（默认读取环境） |
-| `--direct-only` | 跳过代理 A/B 对比，仅测直连（默认关闭） |
-| `--no-system-proxy` | 跳过 Windows 注册表 / macOS `scutil` 系统代理检测（默认关闭） |
-| `--no-config` | 跳过 `~/.claude/settings.json` 与 `~/.codex/config.toml` 审计（默认关闭） |
-| `--timeout` | 传入 `<ms>` 设置单目标超时毫秒数（默认 `8000`） |
-| `--markdown` | 别名 `--md`，输出脱敏 Markdown 排错报告（默认关闭） |
-| `--json` | 输出 JSON 结构化数据（默认关闭） |
+- `--env-only` — 仅审计环境变量、系统代理与 Claude/Codex 配置（默认关闭）
+- `--all` — 探测 7 个扩展端点（Anthropic / OpenAI / Gemini / OpenRouter / DeepSeek / xAI / GitHub）
+- `--url <url>` — 探测自定义 API 地址，可多次传入覆盖默认目标
+- `--proxy <url>` — 通过指定 `http://`、`https://` 或 `socks5://` 代理实测（默认自动对比直连与环境/系统代理）
+- `--direct-only` — 跳过代理 A/B 对比，仅测直连（默认关闭）
+- `--no-system-proxy` — 跳过 Windows 注册表 / macOS `scutil` 系统代理检测（默认关闭）
+- `--no-port-scan` — 跳过本机常见代理端口自动发现（默认关闭）
+- `--no-config` — 跳过 `~/.claude/settings.json` 与 `~/.codex/config.toml` 审计（默认关闭）
+- `--timeout <ms>` — 单目标超时毫秒数（默认 `8000`）
+- `--markdown` / `--md` — 输出脱敏 Markdown 排错报告（默认关闭）
+- `--json` — 输出 JSON 结构化数据，包含环境审计、端口发现与分段延迟
+- `--no-color` — 关闭终端 ANSI 彩色高亮（管道/CI 下自动关闭）
 
 <details>
-<summary>点击查看终端输出示例（模拟数据）</summary>
+<summary>点击查看终端输出示例（v0.3.0）</summary>
 
 ```text
-ai-api-check v0.2.4
+ai-api-check v0.3.0
 ===================
 
 1. Proxy & AI Environment Audit
-  HTTPS_PROXY              https://***:***@127.0.0.1:7890
-  ALL_PROXY                socks5://127.0.0.1:1080
-  OS System Proxy (windows-registry): ENABLED -> http://127.0.0.1:7890
+  HTTPS_PROXY              https://***:***@127.0.0.1:7897
+  ALL_PROXY                socks5://127.0.0.1:10808
+  OS System Proxy (windows-registry): ENABLED -> http://127.0.0.1:7897
+  Local Proxy Ports: http://127.0.0.1:7897 (Clash Verge), socks5://127.0.0.1:10808 (v2rayN)
 
 2. Local CLI Config Inspection (No Keys Read)
   Claude settings.json: found (no proxy/base_url env overrides)
@@ -103,10 +129,13 @@ ai-api-check v0.2.4
   Mode    Target       Result      DNS      TCP      TLS      TTFB     Total
   ----------------------------------------------------------------------------
   direct  Anthropic    TIMEOUT     12.1ms   -        -        -        8001.2ms
-  env     Anthropic    OK (401)    -        3.2ms    51.4ms   60.1ms   119.5ms
+  env     Anthropic    OK (401)    -        3.1ms    51.4ms   60.1ms   119.5ms
+    proxy=http://***:***@127.0.0.1:7897 | tls=TLSv1.3 | issuer=Google Trust Services
 
 4. Suggested Fix Commands
-  $env:HTTPS_PROXY = "http://***:***@127.0.0.1:7890"
+  $env:HTTPS_PROXY = "http://***:***@127.0.0.1:7897"
+
+Verdict: ACTION REQUIRED (1 unreachable target(s), 2 warning(s))
 ```
 
 </details>
@@ -115,9 +144,9 @@ ai-api-check v0.2.4
 
 ## 隐私与安全边界
 
-- **绝不触碰 API 密钥**：运行时不读取、不打印 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY` 及配置文件中的任何密钥字段。
-- **代理账密自动脱敏**：终端表格、Markdown 与 JSON 输出均会将代理用户名与密码自动替换为 `***`。
-- **纯本地回环单测**：运行 `npm test` 仅在 `127.0.0.1` 回环启动测试服务，不依赖外部网络。
+- **绝不触碰 API 密钥** — 运行时不读取、不打印 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY` 及配置文件中的任何密钥字段。
+- **代理账密自动脱敏** — 终端输出、Markdown 与 JSON 报告均会将代理用户名与密码自动替换为 `***`。
+- **纯本地回环单测** — 运行 `npm test` 仅在 `127.0.0.1` 回环启动测试服务，不依赖外部网络。
 
 ---
 

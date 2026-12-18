@@ -11,24 +11,60 @@ function combineIssues(envAudit, configAudit) {
   return [...(envAudit?.issues || []), ...(configAudit?.issues || [])];
 }
 
+function paint(enabled, code, text) {
+  return enabled ? `\x1b[${code}m${text}\x1b[0m` : text;
+}
+
+function summarizeVerdict({ allIssues, probes, envOnly }) {
+  const errorIssues = allIssues.filter((i) => i.severity === "error");
+  const warnIssues = allIssues.filter((i) => i.severity === "warn");
+
+  let unreachableTargets = 0;
+  if (!envOnly && probes.length > 0) {
+    const byUrl = new Map();
+    for (const p of probes) {
+      if (!byUrl.has(p.url)) byUrl.set(p.url, []);
+      byUrl.get(p.url).push(p);
+    }
+    for (const list of byUrl.values()) {
+      if (!list.some((p) => p.reachable)) unreachableTargets += 1;
+    }
+  }
+
+  if (errorIssues.length > 0 || unreachableTargets > 0) {
+    const parts = [];
+    if (errorIssues.length > 0) parts.push(`${errorIssues.length} error(s)`);
+    if (unreachableTargets > 0) parts.push(`${unreachableTargets} unreachable target(s)`);
+    if (warnIssues.length > 0) parts.push(`${warnIssues.length} warning(s)`);
+    return { ok: false, text: `ACTION REQUIRED (${parts.join(", ")})` };
+  }
+  if (warnIssues.length > 0) {
+    return { ok: true, text: `HEALTHY WITH WARNINGS (${warnIssues.length} warning(s))` };
+  }
+  return { ok: true, text: "HEALTHY" };
+}
+
 /**
  * Format audit, config, A/B probe, and shell fix results into readable terminal text.
  */
 export function formatReport({
-  version = "0.2.4",
+  version = "0.3.0",
   envAudit,
   configAudit = null,
   systemProxy = null,
+  localProxies = [],
   probes = [],
   fixCommands = [],
-  envOnly = false
+  envOnly = false,
+  color = false
 }) {
   const lines = [];
-  lines.push(`ai-api-check v${version}`);
-  lines.push("=".repeat(`ai-api-check v${version}`.length));
+  const title = `ai-api-check v${version}`;
+  lines.push(paint(color, "1;36", title));
+  lines.push(paint(color, "90", "=".repeat(title.length)));
   lines.push("");
 
-  lines.push("1. Proxy & AI Environment Audit");
+  lines.push(paint(color, "1;34", "1. Proxy & AI Environment Audit"));
   const varEntries = Object.entries(envAudit?.variables || {});
   if (varEntries.length === 0) {
     lines.push("  (no proxy or custom AI base URL variables set)");
@@ -50,9 +86,15 @@ export function formatReport({
     }
   }
 
+  if (Array.isArray(localProxies) && localProxies.length > 0) {
+    if (!systemProxy) lines.push("");
+    const discovered = localProxies.map((p) => `${p.suggestedUrl} (${p.label})`).join(", ");
+    lines.push(`  Local Proxy Ports: ${paint(color, "36", discovered)}`);
+  }
+
   if (configAudit) {
     lines.push("");
-    lines.push("2. Local CLI Config Inspection (No Keys Read)");
+    lines.push(paint(color, "1;34", "2. Local CLI Config Inspection (No Keys Read)"));
     if (configAudit.claude?.found) {
       const entries = Object.entries(configAudit.claude.env || {});
       lines.push(
@@ -78,18 +120,19 @@ export function formatReport({
   const allIssues = combineIssues(envAudit, configAudit);
   lines.push("");
   if (allIssues.length === 0) {
-    lines.push("  OK: no proxy environment or CLI config conflicts detected.");
+    lines.push(`  ${paint(color, "32", "OK")}: no proxy environment or CLI config conflicts detected.`);
   } else {
     for (const issue of allIssues) {
       const tag = issue.severity.toUpperCase();
-      lines.push(`  [${tag}] ${issue.code}: ${issue.message}`);
-      lines.push(`         Hint: ${issue.hint}`);
+      const tagColor = tag === "ERROR" ? "1;31" : tag === "WARN" ? "1;33" : "36";
+      lines.push(`  ${paint(color, tagColor, `[${tag}]`)} ${issue.code}: ${issue.message}`);
+      lines.push(paint(color, "90", `         Hint: ${issue.hint}`));
     }
   }
 
   if (!envOnly) {
     lines.push("");
-    lines.push("3. Endpoint Connectivity & Handshake Latency");
+    lines.push(paint(color, "1;34", "3. Endpoint Connectivity & Handshake Latency"));
     if (probes.length === 0) {
       lines.push("  (no endpoints probed)");
     } else {
@@ -103,16 +146,20 @@ export function formatReport({
         padRight("TLS", 9) +
         padRight("TTFB", 9) +
         "Total";
-      lines.push(header);
-      lines.push("  " + "-".repeat(header.length - 2));
+      lines.push(paint(color, "1", header));
+      lines.push(paint(color, "90", "  " + "-".repeat(header.length - 2)));
 
       for (const item of probes) {
-        const resultCol = item.reachable ? `OK (${item.httpStatus})` : item.errorCode || "FAIL";
+        const rawResultCol = item.reachable ? `OK (${item.httpStatus})` : item.errorCode || "FAIL";
+        const resultColPadded = padRight(rawResultCol, 12);
+        const coloredResultCol = item.reachable
+          ? paint(color, "32", resultColPadded)
+          : paint(color, "31", resultColPadded);
         const row =
           "  " +
           padRight(item.mode || (item.viaProxy ? "proxy" : "direct"), 8) +
           padRight(item.name, 13) +
-          padRight(resultCol, 12) +
+          coloredResultCol +
           padRight(formatMs(item.dnsMs), 9) +
           padRight(formatMs(item.tcpMs), 9) +
           padRight(formatMs(item.tlsMs), 9) +
@@ -127,11 +174,17 @@ export function formatReport({
         }
         if (item.tlsProtocol) details.push(`tls=${item.tlsProtocol}`);
         if (item.tlsIssuer) details.push(`issuer=${item.tlsIssuer}`);
+        if (item.fakeIpDetected && item.resolvedIp) {
+          details.push(paint(color, "33", `fake-ip=${item.resolvedIp} (TUN)`));
+        }
+        if (item.suspiciousTlsIssuer) {
+          details.push(paint(color, "33", `mitm-cert=${item.suspiciousTlsIssuer}`));
+        }
         if (details.length > 0) {
-          lines.push(`    ${details.join(" | ")}`);
+          lines.push(paint(color, "90", `    ${details.join(" | ")}`));
         }
         if (!item.reachable && item.error) {
-          lines.push(`    error: ${item.error}`);
+          lines.push(paint(color, "31", `    error: ${item.error}`));
         }
       }
     }
@@ -139,15 +192,18 @@ export function formatReport({
 
   if (fixCommands.length > 0) {
     lines.push("");
-    lines.push("4. Suggested Fix Commands");
+    lines.push(paint(color, "1;34", "4. Suggested Fix Commands"));
     for (const item of fixCommands) {
-      lines.push(`  # ${item.title}`);
+      lines.push(paint(color, "90", `  # ${item.title}`));
       for (const cmd of item.commands) {
-        lines.push(`  ${cmd}`);
+        lines.push(paint(color, "36", `  ${cmd}`));
       }
     }
   }
 
+  const verdict = summarizeVerdict({ allIssues, probes, envOnly });
+  lines.push("");
+  lines.push(`Verdict: ${paint(color, verdict.ok ? "1;32" : "1;31", verdict.text)}`);
   lines.push("");
   return lines.join("\n");
 }
@@ -156,10 +212,11 @@ export function formatReport({
  * Format a redacted GitHub-Issue-ready Markdown report.
  */
 export function formatMarkdownReport({
-  version = "0.2.4",
+  version = "0.3.0",
   envAudit,
   configAudit = null,
   systemProxy = null,
+  localProxies = [],
   probes = [],
   fixCommands = [],
   envOnly = false
@@ -174,6 +231,12 @@ export function formatMarkdownReport({
       ? `Enabled (${[systemProxy.httpProxy, systemProxy.httpsProxy, systemProxy.socksProxy].filter(Boolean).join(", ")})`
       : "Disabled / Not Detected";
     lines.push(`- **OS System Proxy**: ${sysText}`);
+  }
+
+  if (Array.isArray(localProxies) && localProxies.length > 0) {
+    lines.push(
+      `- **Local Proxy Ports**: ${localProxies.map((p) => `\`${p.suggestedUrl}\` (${p.label})`).join(", ")}`
+    );
   }
 
   const varEntries = Object.entries(envAudit?.variables || {});
