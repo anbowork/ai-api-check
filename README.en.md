@@ -14,7 +14,7 @@
 <p>
   <a href="https://github.com/anbowork/ai-api-check/blob/main/README.md">简体中文</a> ·
   <strong>English</strong> ·
-  <a href="https://www.anbowork.com">AnBoWork</a> ·
+  <a href="https://www.anbowork.com/tools/claude-code-install-fix">AnBoWork Install Fix</a> ·
   <a href="https://www.anbolink.com/tools/ai-api-check">Web Companion</a>
 </p>
 
@@ -41,43 +41,50 @@ ai-api-check
 
 ## What It Diagnoses
 
-| Symptom | Root Cause | What `ai-api-check` Does |
-|---|---|---|
-| Browser works, AI CLI times out | OS system proxy is not inherited by terminal shells | Reads Windows Registry / macOS `scutil` and compares with shell env vars |
-| `curl` works, Node.js `fetch` fails | `ALL_PROXY=socks5://` is unsupported by Node `undici` | Runs a built-in RFC 1928 SOCKS5 probe side by side with HTTP `CONNECT` |
-| TLS handshake error via proxy | `HTTPS_PROXY` mistakenly uses `https://` scheme | Flags the scheme mismatch and prints ready-to-paste shell fix commands |
-| Local MCP / OAuth callback fails | Missing `localhost,127.0.0.1` in `NO_PROXY` or case conflict | Audits `HTTPS_PROXY` vs `https_proxy` and `~/.claude/settings.json` / `~/.codex/config.toml` |
-| Custom CA verification breaks | Invalid `NODE_EXTRA_CA_CERTS` or `SSL_CERT_FILE` path | Verifies whether custom CA target paths exist |
+| Scenario | Root Cause & How `ai-api-check` Helps |
+|---|---|
+| **OS proxy sync** | Reads Windows Registry / macOS `scutil` settings and compares with shell env vars |
+| **SOCKS5 in Node.js** | `ALL_PROXY=socks5://` is unsupported by Node `fetch`; runs a built-in RFC 1928 probe side by side with HTTP `CONNECT` |
+| **Scheme mismatch** | Flags `HTTPS_PROXY=https://` TLS failures and prints shell-ready fix commands |
+| **Local config conflicts** | Audits `NO_PROXY` (`localhost,127.0.0.1`), case mismatches, and `~/.claude` / `~/.codex` files |
+| **Custom CA paths** | Verifies whether `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE` target files exist |
 
 ---
 
 ## Common Commands
 
 ```bash
-npx @anbowork/ai-api-check --env-only                  # Audit env vars & configs only (no network requests)
-npx @anbowork/ai-api-check --markdown                  # Generate redacted Markdown report for GitHub Issues
-npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890   # Probe explicitly via HTTP CONNECT proxy
-npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:1080 # Probe explicitly via SOCKS5 proxy
-npx @anbowork/ai-api-check --json                      # Emit structured JSON for automation
+# Audit env vars, OS proxy, and CLI configs only (no network requests)
+npx @anbowork/ai-api-check --env-only
+
+# Generate a redacted Markdown report for GitHub Issues
+npx @anbowork/ai-api-check --markdown
+
+# Probe explicitly via HTTP CONNECT or SOCKS5 proxy
+npx @anbowork/ai-api-check --proxy http://127.0.0.1:7890
+npx @anbowork/ai-api-check --proxy socks5://127.0.0.1:1080
+
+# Emit structured JSON for scripts and CI
+npx @anbowork/ai-api-check --json
 ```
 
-| Flag | Description | Default |
-|---|---|---|
-| `--env-only` | Only inspect env vars, OS proxy, and CLI config files | `false` |
-| `--url <url>` | Probe a custom endpoint (repeatable; overrides defaults) | Anthropic / OpenAI / Gemini |
-| `--proxy <url>` | Probe via explicit `http://`, `https://`, or `socks5://` proxy | Auto-detected env |
-| `--direct-only` | Skip proxy A/B checks and run direct probes only | `false` |
-| `--no-system-proxy` | Skip Windows Registry / macOS `scutil` system proxy check | `false` |
-| `--no-config` | Skip `~/.claude/settings.json` and `~/.codex/config.toml` audit | `false` |
-| `--timeout <ms>` | Per-target timeout in milliseconds | `8000` |
-| `--markdown`, `--md` | Output redacted Markdown report | `false` |
-| `--json` | Output structured JSON | `false` |
+| Flag | Description |
+|---|---|
+| `--env-only` | Only inspect env vars, OS proxy, and CLI config files (default: `false`) |
+| `--url <url>` | Probe a custom endpoint, repeatable (default: Anthropic / OpenAI / Gemini) |
+| `--proxy <url>` | Probe via explicit `http://`, `https://`, or `socks5://` proxy (default: auto-detected env) |
+| `--direct-only` | Skip proxy A/B checks and run direct probes only (default: `false`) |
+| `--no-system-proxy` | Skip Windows Registry / macOS `scutil` system proxy check (default: `false`) |
+| `--no-config` | Skip `~/.claude/settings.json` and `~/.codex/config.toml` audit (default: `false`) |
+| `--timeout <ms>` | Per-target timeout in milliseconds (default: `8000`) |
+| `--markdown`, `--md` | Output redacted Markdown report (default: `false`) |
+| `--json` | Output structured JSON (default: `false`) |
 
 <details>
 <summary>View example terminal output (simulated)</summary>
 
 ```text
-ai-api-check v0.2.2
+ai-api-check v0.2.3
 ===================
 
 1. Proxy & AI Environment Audit
@@ -118,14 +125,16 @@ ai-api-check v0.2.2
 
 Maintained by **[AnBoWork](https://www.anbowork.com)** — a desktop AI workspace unifying official AI subscriptions, API relay, and consistent residential IP exits without manual terminal proxy debugging:
 
-| Resource | Purpose | Link |
-|---|---|---|
-| **AnBoWork Desktop Workspace** | Unified desktop environment for Claude, Codex, and AI workflows | [anbowork.com](https://www.anbowork.com) |
-| **Claude Code Desktop GUI** | Run Claude Code without manual shell proxy troubleshooting | [anbowork.com/claude-code-gui](https://www.anbowork.com/claude-code-gui) |
-| **Codex API Relay** | Reliable API relay access for Codex and OpenAI workflows | [anbowork.com/codex-relay](https://www.anbowork.com/codex-relay) |
-| **Claude Dedicated Residential IP** | Consistent ISP residential IP exit | [anbowork.com/claude-fixed-ip](https://www.anbowork.com/claude-fixed-ip) |
-| **AI CLI Web Companion** | Browser exit IP, ASN & AI regional list self-check | [anbolink.com/tools/ai-api-check](https://www.anbolink.com/tools/ai-api-check) |
-| **AI Supported Regions Matrix** | Country-by-country comparison for major AI services | [anbolink.com/tools/ai-supported-regions](https://www.anbolink.com/tools/ai-supported-regions) |
+| Resource | Purpose |
+|---|---|
+| **[Claude Code Install & Error Fix](https://www.anbowork.com/tools/claude-code-install-fix)** | Paste terminal error output for targeted causes and copy-paste fixes |
+| **[AnBoWork Desktop Workspace](https://www.anbowork.com)** | Unified desktop environment for Claude, Codex, and AI workflows |
+| **[Claude Code Desktop GUI](https://www.anbowork.com/claude-code-gui)** | Run Claude Code without manual shell proxy troubleshooting |
+| **[Codex API Relay](https://www.anbowork.com/codex-relay)** | Reliable API relay access for Codex and OpenAI workflows |
+| **[Claude Dedicated Residential IP](https://www.anbowork.com/claude-fixed-ip)** | Consistent ISP residential IP exit |
+| **[AnBoLink Dedicated ISP Residential IP](https://www.anbolink.com/residential-ip)** | Dedicated ISP residential IPs and proxies for heavy AI users on existing accounts |
+| **[AI CLI Web Companion](https://www.anbolink.com/tools/ai-api-check)** | Browser exit IP, ASN & AI regional list self-check |
+| **[AI Supported Regions Matrix](https://www.anbolink.com/tools/ai-supported-regions)** | Country-by-country comparison for major AI services |
 
 ---
 
