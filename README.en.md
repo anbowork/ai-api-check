@@ -2,7 +2,7 @@
 
 # ai-api-check
 
-**One command to diagnose proxy, Fake-IP & TLS failures across 36 overseas AI APIs & coding tools**
+**One command to diagnose proxy, Fake-IP & TLS failures across 36 overseas AI APIs (Claude / OpenAI / Gemini / Grok / Meta Muse / Cursor / Copilot)**
 
 <p>
   <a href="https://www.npmjs.com/package/@anbowork/ai-api-check"><img src="https://img.shields.io/npm/v/@anbowork/ai-api-check?style=flat-square&color=0581FA&labelColor=0F172A" alt="npm version" /></a>
@@ -92,7 +92,7 @@ console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 
 ## 36 Supported Overseas AI Endpoints
 
-- **Foundation Labs** (`foundation`, 10) — Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI · Mistral · Perplexity, etc.
+- **Foundation Labs** (`foundation`, 10) — Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI (Muse) · Mistral · Perplexity, etc.
 - **Inference & Routers** (`inference`, 11) — OpenRouter · Groq · Together · Fireworks · Cerebras · SambaNova · HuggingFace, etc.
 - **Multimodal** (`multimodal`, 8) — Replicate · fal.ai · FLUX (BFL) · ElevenLabs · Deepgram · Stability · Runway · Luma
 - **Cloud AI** (`cloud`, 3) — AWS Bedrock · Google Vertex AI · Cloudflare AI
@@ -101,7 +101,7 @@ console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 <details>
 <summary>All 36 built-in IDs, aliases & latency screenshot</summary>
 
-- **foundation (10)**: `anthropic` (`claude`, `claude-code`) · `openai` (`chatgpt`, `gpt`, `codex`) · `gemini` (`google`, `gemini-cli`) · `xai` (`grok`, `twitter`, `x`) · `meta` (`fb`, `facebook`, `llama`) · `mistral` · `cohere` · `perplexity` (`pplx`) · `ai21` (`jamba`) · `deepseek`
+- **foundation (10)**: `anthropic` (`claude`, `claude-code`) · `openai` (`chatgpt`, `gpt`, `codex`) · `gemini` (`google`, `gemini-cli`) · `xai` (`grok`, `twitter`, `x`) · `meta` (`muse`, `meta-muse`, `muse-spark`, `muse-wonder`, `fb`, `llama`) · `mistral` · `cohere` · `perplexity` (`pplx`) · `ai21` (`jamba`) · `deepseek`
 - **inference (11)**: `openrouter` (`or`) · `groq` · `together` · `fireworks` · `cerebras` · `sambanova` · `deepinfra` · `voyage` · `huggingface` (`hf`) · `github-models` · `poe`
 - **multimodal (8)**: `replicate` · `fal` · `bfl` (`flux`) · `elevenlabs` (`11labs`) · `deepgram` · `stability` (`sd`) · `runway` · `luma` (`dream-machine`)
 - **cloud (3)**: `bedrock` (`aws`) · `vertex` (`gcp`, `vertex-ai`) · `cloudflare-ai` (`cf`, `workers-ai`)
@@ -132,7 +132,7 @@ console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 - `--direct-only` / `--no-system-proxy` / `--no-port-scan` / `--no-config` / `--timeout <ms>` / `--no-color`
 
 ```text
-ai-api-check v0.4.1
+ai-api-check v0.4.2
 ===================
 1. Proxy & AI Environment Audit
   HTTPS_PROXY              https://***:***@127.0.0.1:7897
@@ -147,7 +147,7 @@ ai-api-check v0.4.1
   env     OpenAI       OK (401)    -        2.8ms    46.5ms   55.2ms   104.5ms
   env     Gemini       OK (403)    -        2.9ms    42.3ms   48.9ms   94.1ms
   env     xAI (Grok)   OK (401)    -        3.1ms    48.6ms   59.4ms   111.1ms
-  env     Meta AI      OK (401)    -        3.0ms    44.7ms   53.8ms   101.5ms
+  env     Meta AI (Muse) OK (401)  -        3.0ms    44.7ms   53.8ms   101.5ms
 Verdict: ACTION REQUIRED (1 unreachable target(s), 1 warning(s))
 ```
 

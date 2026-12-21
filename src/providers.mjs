@@ -35,11 +35,11 @@ export const PROVIDERS = [
   },
   {
     id: "meta",
-    name: "Meta AI",
+    name: "Meta AI (Muse)",
     url: "https://api.meta.ai/v1/models",
     category: "foundation",
     isDefault: true,
-    aliases: ["meta-ai", "fb", "facebook", "llama"]
+    aliases: ["muse", "meta-muse", "muse-spark", "muse-wonder", "meta-ai", "fb", "facebook", "llama"]
   },
   {
     id: "mistral",
