@@ -33,11 +33,20 @@ npx @anbowork/ai-api-check
 ## 30-Second Quick Start
 
 ```bash
-npx @anbowork/ai-api-check                       # 5 flagship AI labs + env & CLI config audit
-npx @anbowork/ai-api-check cursor,copilot        # Specific providers, aliases, or "all" (36)
-eval "$(npx @anbowork/ai-api-check --export)"    # Race local proxies & export fastest HTTP proxy
-npx @anbowork/ai-api-check --watch 3 cursor      # Monitor stream jitter & packet loss
-npx @anbowork/ai-api-check --svg --copy          # Save shareable SVG card + copy redacted report
+# 5 flagship AI labs + env & CLI config audit
+npx @anbowork/ai-api-check
+
+# Specific providers, aliases, or "all" (36)
+npx @anbowork/ai-api-check cursor,copilot
+
+# Race local proxies & export fastest HTTP proxy
+eval "$(npx @anbowork/ai-api-check --export)"
+
+# Monitor stream jitter & packet loss
+npx @anbowork/ai-api-check --watch 3 cursor
+
+# Save shareable SVG card + copy redacted report
+npx @anbowork/ai-api-check --svg --copy
 ```
 
 ---
@@ -74,7 +83,8 @@ One-call zero-config Node.js API (low-level `auditProxyEnv`, `scanLocalProxyPort
 ```js
 import { check } from "@anbowork/ai-api-check";
 
-const res = await check("cursor,copilot"); // Omit for Top 5, pass "all" for all 36
+// Omit for Top 5, pass "all" for all 36
+const res = await check("cursor,copilot");
 console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 ```
 
@@ -82,13 +92,11 @@ console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 
 ## 36 Supported Overseas AI Endpoints
 
-| Category | Count | Highlights |
-|---|---|---|
-| **Foundation Labs** (`foundation`) | 10 | Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI · Mistral · Perplexity |
-| **Inference & Routers** (`inference`) | 11 | OpenRouter · Groq · Together · Fireworks · Cerebras · SambaNova · HuggingFace |
-| **Multimodal** (`multimodal`) | 8 | Replicate · fal.ai · FLUX (BFL) · ElevenLabs · Deepgram · Stability · Runway · Luma |
-| **Cloud AI** (`cloud`) | 3 | AWS Bedrock · Google Vertex AI · Cloudflare AI |
-| **AI Coding & Dev** (`dev`) | 4 | Cursor · GitHub Copilot · Windsurf · GitHub |
+- **Foundation Labs** (`foundation`, 10) — Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI · Mistral · Perplexity, etc.
+- **Inference & Routers** (`inference`, 11) — OpenRouter · Groq · Together · Fireworks · Cerebras · SambaNova · HuggingFace, etc.
+- **Multimodal** (`multimodal`, 8) — Replicate · fal.ai · FLUX (BFL) · ElevenLabs · Deepgram · Stability · Runway · Luma
+- **Cloud AI** (`cloud`, 3) — AWS Bedrock · Google Vertex AI · Cloudflare AI
+- **AI Coding & Dev** (`dev`, 4) — Cursor · GitHub Copilot · Windsurf · GitHub
 
 <details>
 <summary>All 36 built-in IDs, aliases & latency screenshot</summary>
@@ -124,7 +132,7 @@ console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 - `--direct-only` / `--no-system-proxy` / `--no-port-scan` / `--no-config` / `--timeout <ms>` / `--no-color`
 
 ```text
-ai-api-check v0.4.0
+ai-api-check v0.4.1
 ===================
 1. Proxy & AI Environment Audit
   HTTPS_PROXY              https://***:***@127.0.0.1:7897

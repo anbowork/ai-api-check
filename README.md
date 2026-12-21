@@ -33,11 +33,20 @@ npx @anbowork/ai-api-check
 ## 30 秒上手
 
 ```bash
-npx @anbowork/ai-api-check                       # 默认排查 5 家旗舰海外 AI + 环境与 CLI 配置
-npx @anbowork/ai-api-check cursor,copilot        # 定向测指定厂商 / 别名 / 分类（all 测全 36 家）
-eval "$(npx @anbowork/ai-api-check --export)"    # 自动赛马本机代理端口，注入最快的到当前终端
-npx @anbowork/ai-api-check --watch 3 cursor      # 监测长对话抖动与丢包率
-npx @anbowork/ai-api-check --svg --copy          # 导出可分享 SVG 评分卡 + 复制脱敏报告
+# 默认排查 5 家旗舰海外 AI + 环境与 CLI 配置
+npx @anbowork/ai-api-check
+
+# 定向测指定厂商 / 别名 / 分类（all 测全 36 家）
+npx @anbowork/ai-api-check cursor,copilot
+
+# 自动赛马本机代理端口，注入最快的到当前终端
+eval "$(npx @anbowork/ai-api-check --export)"
+
+# 监测长对话抖动与丢包率
+npx @anbowork/ai-api-check --watch 3 cursor
+
+# 导出可分享 SVG 评分卡 + 复制脱敏报告
+npx @anbowork/ai-api-check --svg --copy
 ```
 
 ---
@@ -74,7 +83,8 @@ Node.js 中一行零配置调用（底层函数 `auditProxyEnv` / `scanLocalProx
 ```js
 import { check } from "@anbowork/ai-api-check";
 
-const res = await check("cursor,copilot"); // 无参测 5 家旗舰，"all" 测全 36 家
+// 无参测 5 家旗舰，"all" 测全 36 家
+const res = await check("cursor,copilot");
 console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 ```
 
@@ -82,13 +92,11 @@ console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 
 ## 支持的 36 个海外 AI 端点
 
-| 分类 | 数量 | 代表厂商 |
-|---|---|---|
-| **基础大模型** (`foundation`) | 10 | Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI · Mistral · Perplexity |
-| **推理与路由** (`inference`) | 11 | OpenRouter · Groq · Together · Fireworks · Cerebras · SambaNova · HuggingFace |
-| **多模态** (`multimodal`) | 8 | Replicate · fal.ai · FLUX (BFL) · ElevenLabs · Deepgram · Stability · Runway · Luma |
-| **云厂商 AI** (`cloud`) | 3 | AWS Bedrock · Google Vertex AI · Cloudflare AI |
-| **AI 编程** (`dev`) | 4 | Cursor · GitHub Copilot · Windsurf · GitHub |
+- **基础大模型**（`foundation`，10 家）— Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI · Mistral · Perplexity 等
+- **推理与路由**（`inference`，11 家）— OpenRouter · Groq · Together · Fireworks · Cerebras · SambaNova · HuggingFace 等
+- **多模态**（`multimodal`，8 家）— Replicate · fal.ai · FLUX (BFL) · ElevenLabs · Deepgram · Stability · Runway · Luma
+- **云厂商 AI**（`cloud`，3 家）— AWS Bedrock · Google Vertex AI · Cloudflare AI
+- **AI 编程**（`dev`，4 家）— Cursor · GitHub Copilot · Windsurf · GitHub
 
 <details>
 <summary>查看全部 36 个内置 ID / 别名与实测图</summary>
@@ -124,7 +132,7 @@ console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 - `--direct-only` / `--no-system-proxy` / `--no-port-scan` / `--no-config` / `--timeout <ms>` / `--no-color`
 
 ```text
-ai-api-check v0.4.0
+ai-api-check v0.4.1
 ===================
 1. Proxy & AI Environment Audit
   HTTPS_PROXY              https://***:***@127.0.0.1:7897
