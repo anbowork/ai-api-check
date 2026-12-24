@@ -2,7 +2,7 @@
 
 # ai-api-check
 
-**一行命令排查 36 个海外 AI（Claude / OpenAI / Gemini / Grok / Meta Muse / Cursor / Copilot）连不上、超时、Fake-IP 与证书拦截**
+**One command to diagnose proxy, Fake-IP & TLS failures across 36 overseas AI APIs (Claude / OpenAI / Gemini / Grok / Meta Muse / Cursor / Copilot)**
 
 <p>
   <a href="https://www.npmjs.com/package/@anbowork/ai-api-check"><img src="https://img.shields.io/npm/v/@anbowork/ai-api-check?style=flat-square&color=0581FA&labelColor=0F172A" alt="npm version" /></a>
@@ -12,10 +12,10 @@
 </p>
 
 <p>
-  <strong>简体中文</strong> ·
-  <a href="https://github.com/anbowork/ai-api-check/blob/main/README.en.md">English</a> ·
-  <a href="https://www.anbowork.com/tools/ai-api-check">官网在线版</a> ·
-  <a href="https://www.anbowork.com/tools/claude-code-install-fix">安装报错诊断</a>
+  <strong>English</strong> ·
+  <a href="https://github.com/anbowork/ai-api-check/blob/main/README.zh-CN.md">简体中文</a> ·
+  <a href="https://www.anbowork.com/tools/ai-api-check">Web Tool</a> ·
+  <a href="https://www.anbowork.com/tools/claude-code-install-fix">Install Fix</a>
 </p>
 
 ```bash
@@ -23,49 +23,49 @@ npx @anbowork/ai-api-check
 ```
 
 <p>
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif?v=3" alt="ai-api-check 终端诊断动态演示" width="860" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif?v=3" alt="ai-api-check interactive terminal demo" width="860" />
 </p>
 
 </div>
 
 ---
 
-## 30 秒上手
+## 30-Second Quick Start
 
 ```bash
-# 默认排查 5 家旗舰海外 AI + 环境与 CLI 配置
+# 5 flagship AI labs + env & CLI config audit
 npx @anbowork/ai-api-check
 
-# 定向测指定厂商 / 别名 / 分类（all 测全 36 家）
+# Specific providers, aliases, or "all" (36)
 npx @anbowork/ai-api-check cursor,copilot
 
-# 自动赛马本机代理端口，注入最快的到当前终端
+# Race local proxies & export fastest HTTP proxy
 eval "$(npx @anbowork/ai-api-check --export)"
 
-# 监测长对话抖动与丢包率
+# Monitor stream jitter & packet loss
 npx @anbowork/ai-api-check --watch 3 cursor
 
-# 导出可分享 SVG 评分卡 + 复制脱敏报告
+# Save shareable SVG card + copy redacted report
 npx @anbowork/ai-api-check --svg --copy
 ```
 
 ---
 
-## 为什么好用
+## Why `ai-api-check`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png?v=3" alt="ai-api-check 对比 curl、claude doctor 与 httpstat" width="860" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png?v=4" alt="ai-api-check vs curl, claude doctor, and httpstat" width="860" />
 </p>
 
-- **直击根因**：自动扫 Clash / v2rayN / Surge / Hiddify 端口，查 `HTTPS_PROXY=https://`、SOCKS5 不兼容与 Claude / Codex / Gemini 配置冲突。
-- **揪出隐蔽陷阱**：自动标出 TUN **Fake-IP（`198.18.0.0/15`）** 与 Zscaler / Charles / mitmproxy **MITM 证书拦截**。
-- **零依赖 · 零密钥读取**：0 第三方依赖，绝不触碰任何 API Key，代理账密自动脱敏为 `***`。
+- **Pinpoints root causes** — Auto-scans Clash / v2rayN / Surge / Hiddify ports and flags `HTTPS_PROXY=https://`, SOCKS5-in-Node issues, and Claude / Codex / Gemini config conflicts.
+- **Catches hidden traps** — Detects TUN **Fake-IP (`198.18.0.0/15`)** routing and **Zscaler / Charles / mitmproxy** MITM TLS interception certificates automatically.
+- **Zero deps · Zero secret access** — No third-party packages, never reads API keys, and masks all proxy credentials as `***`.
 
 ---
 
-## AI Agent（MCP）& Node.js 调用
+## AI Agent (MCP) & Node.js API
 
-内置 stdio MCP Server 与 [`SKILL.md`](https://github.com/anbowork/ai-api-check/blob/main/SKILL.md)，让 Claude Code / Cursor / Codex / Antigravity 超时时自己调用自诊（暴露 `diagnose_ai_connectivity`、`audit_proxy_env`、`list_ai_providers`）：
+Ships with a stdio MCP server and [`SKILL.md`](https://github.com/anbowork/ai-api-check/blob/main/SKILL.md) so Claude Code, Cursor, Codex, and Antigravity can self-diagnose timeouts (`diagnose_ai_connectivity`, `audit_proxy_env`, `list_ai_providers`):
 
 ```json
 {
@@ -78,28 +78,28 @@ npx @anbowork/ai-api-check --svg --copy
 }
 ```
 
-Node.js 中一行零配置调用（底层函数 `auditProxyEnv` / `scanLocalProxyPorts` / `probeEndpoint` 仍保留导出）：
+One-call zero-config Node.js API (low-level `auditProxyEnv`, `scanLocalProxyPorts`, and `probeEndpoint` remain exported):
 
 ```js
 import { check } from "@anbowork/ai-api-check";
 
-// 无参测 5 家旗舰，"all" 测全 36 家
+// Omit for Top 5, pass "all" for all 36
 const res = await check("cursor,copilot");
 console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 ```
 
 ---
 
-## 支持的 36 个海外 AI 端点
+## 36 Supported Overseas AI Endpoints
 
-- **基础大模型**（`foundation`，10 家）— Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI (Muse) · Mistral · Perplexity 等
-- **推理与路由**（`inference`，11 家）— OpenRouter · Groq · Together · Fireworks · Cerebras · SambaNova · HuggingFace 等
-- **多模态**（`multimodal`，8 家）— Replicate · fal.ai · FLUX (BFL) · ElevenLabs · Deepgram · Stability · Runway · Luma
-- **云厂商 AI**（`cloud`，3 家）— AWS Bedrock · Google Vertex AI · Cloudflare AI
-- **AI 编程**（`dev`，4 家）— Cursor · GitHub Copilot · Windsurf · GitHub
+- **Foundation Labs** (`foundation`, 10) — Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI (Muse) · Mistral · Perplexity, etc.
+- **Inference & Routers** (`inference`, 11) — OpenRouter · Groq · Together · Fireworks · Cerebras · SambaNova · HuggingFace, etc.
+- **Multimodal** (`multimodal`, 8) — Replicate · fal.ai · FLUX (BFL) · ElevenLabs · Deepgram · Stability · Runway · Luma
+- **Cloud AI** (`cloud`, 3) — AWS Bedrock · Google Vertex AI · Cloudflare AI
+- **AI Coding & Dev** (`dev`, 4) — Cursor · GitHub Copilot · Windsurf · GitHub
 
 <details>
-<summary>查看全部 36 个内置 ID / 别名与实测图</summary>
+<summary>All 36 built-in IDs, aliases & latency screenshot</summary>
 
 - **foundation (10)**: `anthropic` (`claude`, `claude-code`) · `openai` (`chatgpt`, `gpt`, `codex`) · `gemini` (`google`, `gemini-cli`) · `xai` (`grok`, `twitter`, `x`) · `meta` (`muse`, `meta-muse`, `muse-spark`, `muse-wonder`, `fb`, `llama`) · `mistral` · `cohere` · `perplexity` (`pplx`) · `ai21` (`jamba`) · `deepseek`
 - **inference (11)**: `openrouter` (`or`) · `groq` · `together` · `fireworks` · `cerebras` · `sambanova` · `deepinfra` · `voyage` · `huggingface` (`hf`) · `github-models` · `poe`
@@ -107,32 +107,32 @@ console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 - **cloud (3)**: `bedrock` (`aws`) · `vertex` (`gcp`, `vertex-ai`) · `cloudflare-ai` (`cf`, `workers-ai`)
 - **dev (4)**: `cursor` · `copilot` (`github-copilot`) · `windsurf` (`codeium`) · `github` (`gh`)
 
-> 运行 `npx @anbowork/ai-api-check --list-providers` 查看完整端点 URL。
+> Run `npx @anbowork/ai-api-check --list-providers` to inspect every endpoint URL.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png?v=3" alt="ai-api-check all 36 个主流海外 AI 延迟实测" width="860" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png?v=3" alt="ai-api-check all 36 overseas AI endpoints latency check" width="860" />
 </p>
 
 </details>
 
 <details>
-<summary>完整 CLI 参数与终端输出示例</summary>
+<summary>Full CLI flags & sample output</summary>
 
-- `--env-only` — 仅审计环境变量、系统代理与 CLI 配置
-- `--all` / `all` — 探测全部 36 个内置端点
-- `-p, --provider <id>` — 筛选厂商、别名或分类（可直接作位置参数）
-- `--url <url>` — 探测自定义 URL（可直接作位置参数）
-- `--proxy <url>` — 强制走指定 `http://` / `socks5://` 代理
-- `--export` — 赛马本机代理并输出可 `eval` 的导出命令
-- `--mcp` — 启动零依赖 stdio MCP Server
-- `--svg [path]` — 导出 SVG 评分卡（默认 `ai-api-check-report.svg`）
-- `--copy` — 复制脱敏 Markdown / JSON 报告到剪贴板
-- `--watch [sec]` / `--count <n>` — 持续监测抖动与丢包率（默认 `5`s）
-- `--markdown` / `--json` — 输出 Markdown 报告或结构化 JSON
+- `--env-only` — Audit env vars, OS proxy, and CLI configs only
+- `--all` / `all` — Probe all 36 built-in endpoints
+- `-p, --provider <id>` — Filter by ID, alias, or category (works positionally)
+- `--url <url>` — Probe custom URLs (works positionally)
+- `--proxy <url>` — Force probing via `http://` or `socks5://` proxy
+- `--export` — Race local proxies and print eval-ready export commands
+- `--mcp` — Run zero-dependency stdio MCP server
+- `--svg [path]` — Save SVG scorecard (default: `ai-api-check-report.svg`)
+- `--copy` — Copy redacted Markdown / JSON report to clipboard
+- `--watch [sec]` / `--count <n>` — Monitor jitter & loss (default: `5`s)
+- `--markdown` / `--json` — Print Markdown report or JSON output
 - `--direct-only` / `--no-system-proxy` / `--no-port-scan` / `--no-config` / `--timeout <ms>` / `--no-color`
 
 ```text
-ai-api-check v0.4.2
+ai-api-check v0.4.3
 ===================
 1. Proxy & AI Environment Audit
   HTTPS_PROXY              https://***:***@127.0.0.1:7897
@@ -155,13 +155,13 @@ Verdict: ACTION REQUIRED (1 unreachable target(s), 1 warning(s))
 
 ---
 
-## 延伸工具
+## Related Tools
 
-由 **[AnBoWork](https://www.anbowork.com/zh)** 开源维护：
-[AnBoWork 专项页](https://www.anbowork.com/tools/ai-api-check) ·
-[Claude Code 安装报错诊断](https://www.anbowork.com/tools/claude-code-install-fix) ·
-[AnBoWork 桌面工作台](https://www.anbowork.com/zh) ·
-[AnBoLink 独享住宅 IP / 地区总表](https://www.anbolink.com/tools/ai-supported-regions)
+Maintained by **[AnBoWork](https://www.anbowork.com)**:
+[Official Page](https://www.anbowork.com/tools/ai-api-check) ·
+[Claude Code Install Fix](https://www.anbowork.com/tools/claude-code-install-fix) ·
+[AnBoWork Desktop](https://www.anbowork.com) ·
+[AnBoLink Residential IP & Regions](https://www.anbolink.com/tools/ai-supported-regions)
 
 <div align="center">
   <a href="https://github.com/anbowork/ai-api-check/blob/main/LICENSE">MIT License</a> · Maintained by <a href="https://www.anbowork.com">AnBoWork</a>
