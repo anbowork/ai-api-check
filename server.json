@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.anbowork/ai-api-check",
+  "title": "AnBoWork AI API & Proxy Diagnostics",
+  "description": "Zero-dep proxy, Fake-IP, TLS MITM, CLI config & 36 overseas AI APIs diagnostic MCP.",
+  "version": "0.4.4",
+  "websiteUrl": "https://www.anbowork.com/tools/ai-api-check",
+  "repository": {
+    "url": "https://github.com/anbowork/ai-api-check",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@anbowork/ai-api-check",
+      "version": "0.4.4",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "--mcp"
+        }
+      ]
+    }
+  ]
+}

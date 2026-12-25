@@ -631,7 +631,7 @@ test("auditProxyEnv detects expanded overseas AI custom base URL environment var
 });
 
 test("formatProviderList and CLI provider flags work accurately", () => {
-  const listText = formatProviderList({ version: "0.4.3", providers: PROVIDERS, color: false });
+  const listText = formatProviderList({ version: "0.4.4", providers: PROVIDERS, color: false });
   assert.equal(listText.includes("Supported AI Providers (36)"), true);
   assert.equal(listText.includes("xAI (Grok)"), true);
   assert.equal(listText.includes("Meta AI (Muse)"), true);
@@ -642,7 +642,7 @@ test("formatProviderList and CLI provider flags work accurately", () => {
 
   const versionRun = spawnSync(process.execPath, [CLI_PATH, "--version"], { encoding: "utf8" });
   assert.equal(versionRun.status, 0);
-  assert.equal(versionRun.stdout.trim(), "0.4.3");
+  assert.equal(versionRun.stdout.trim(), "0.4.4");
 
   const listRun = spawnSync(process.execPath, [CLI_PATH, "--list-providers"], { encoding: "utf8" });
   assert.equal(listRun.status, 0);
@@ -684,7 +684,7 @@ test("check() high-level API supports zero-config, shorthand strings, default ex
     }
   });
   assert.equal(envOnlyRes.ok, true);
-  assert.equal(envOnlyRes.version, "0.4.3");
+  assert.equal(envOnlyRes.version, "0.4.4");
   assert.equal(envOnlyRes.issues.some((i) => i.code === "HTTPS_PROXY_SCHEME"), true);
   assert.equal(envOnlyRes.fixCommands.length > 0, true);
   assert.equal(JSON.stringify(envOnlyRes).includes("secret"), false);
@@ -753,7 +753,7 @@ test("check() high-level API supports zero-config, shorthand strings, default ex
 test("handleMcpMessage serves initialize, ping, tools/list, tools/call, and rejects unknown methods", async () => {
   const initRes = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize" });
   assert.equal(initRes.result.serverInfo.name, "ai-api-check");
-  assert.equal(initRes.result.serverInfo.version, "0.4.3");
+  assert.equal(initRes.result.serverInfo.version, "0.4.4");
 
   const notifRes = await handleMcpMessage({ jsonrpc: "2.0", method: "notifications/initialized" });
   assert.equal(notifRes, null);
@@ -930,4 +930,15 @@ test("formatSvgCard, summarizeWatchStats, CLI --svg and --watch work end to end"
     fs.rmSync(tmpDir, { recursive: true, force: true });
     await new Promise((resolve) => srv.close(resolve));
   }
+});
+
+test("keeps server.json aligned with package.json and Official MCP Registry constraints", () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const server = JSON.parse(fs.readFileSync(new URL("../server.json", import.meta.url), "utf8"));
+  assert.equal(server.name, pkg.mcpName);
+  assert.equal(server.version, pkg.version);
+  assert.equal(server.packages[0].identifier, pkg.name);
+  assert.equal(server.packages[0].version, pkg.version);
+  assert.equal(server.packages[0].transport.type, "stdio");
+  assert.equal(server.description.length <= 100, true);
 });

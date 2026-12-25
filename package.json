@@ -1,6 +1,7 @@
 {
   "name": "@anbowork/ai-api-check",
-  "version": "0.4.3",
+  "version": "0.4.4",
+  "mcpName": "io.github.anbowork/ai-api-check",
   "description": "Zero-dependency Node.js CLI & MCP server to diagnose proxy env conflicts, Fake-IP, TLS MITM, local CLI configs, and connectivity across 36 AI APIs (Claude, OpenAI, Gemini, Grok, Meta Muse, Cursor, Copilot).",
   "type": "module",
   "main": "./src/index.mjs",
