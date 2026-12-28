@@ -9,6 +9,7 @@
   <a href="https://www.npmjs.com/package/@anbowork/ai-api-check"><img src="https://img.shields.io/npm/dm/@anbowork/ai-api-check?style=flat-square&color=0581FA&labelColor=0F172A" alt="npm downloads" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-0581FA?style=flat-square&labelColor=0F172A" alt="Node.js >= 20" />
   <img src="https://img.shields.io/badge/dependencies-0-0581FA?style=flat-square&labelColor=0F172A" alt="Zero Dependencies" />
+  <a href="https://glama.ai/mcp/servers/anbowork/ai-api-check"><img src="https://glama.ai/mcp/servers/anbowork/ai-api-check/badges/score.svg" alt="Glama MCP Server" /></a>
 </p>
 
 <p>
