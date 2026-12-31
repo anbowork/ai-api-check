@@ -306,9 +306,14 @@ async function runWatchMode(opts) {
 }
 
 async function main() {
+  const rawArgs = process.argv.slice(2);
+  if (rawArgs.length === 0 && (process.env.GLAMA_VERSION || process.env.MCP_SERVER === "1")) {
+    runMcpServer();
+    return;
+  }
   let opts;
   try {
-    opts = parseArgs(process.argv.slice(2));
+    opts = parseArgs(rawArgs);
   } catch (err) {
     console.error(`Error: ${err.message}`);
     process.exitCode = 2;
