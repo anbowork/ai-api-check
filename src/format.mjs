@@ -60,6 +60,7 @@ export function formatReport({
   localProxies = [],
   probes = [],
   fixCommands = [],
+  grade = null,
   envOnly = false,
   color = false
 }) {
@@ -135,6 +136,49 @@ export function formatReport({
     } else {
       lines.push("  Gemini settings.json: not found");
     }
+
+    if (configAudit.cursor?.found) {
+      const parts = [];
+      if (configAudit.cursor.proxy) parts.push(`proxy=${configAudit.cursor.proxy}`);
+      if (configAudit.cursor.disableHttp2 !== null) parts.push(`disableHttp2=${configAudit.cursor.disableHttp2}`);
+      lines.push(
+        parts.length > 0
+          ? `  Cursor settings.json: ${parts.join(" | ")}`
+          : "  Cursor settings.json: found (no proxy overrides)"
+      );
+    }
+
+    if (configAudit.windsurf?.found) {
+      lines.push(
+        configAudit.windsurf.proxy
+          ? `  Windsurf settings.json: proxy=${configAudit.windsurf.proxy}`
+          : "  Windsurf settings.json: found (no proxy overrides)"
+      );
+    }
+
+    if (configAudit.aider?.found) {
+      const parts = [];
+      if (configAudit.aider.openaiApiBase) parts.push(`openai-api-base=${configAudit.aider.openaiApiBase}`);
+      if (configAudit.aider.anthropicApiBase) parts.push(`anthropic-api-base=${configAudit.aider.anthropicApiBase}`);
+      if (configAudit.aider.verifySsl === false) parts.push("verify-ssl=false");
+      lines.push(
+        parts.length > 0
+          ? `  Aider .aider.conf.yml: ${parts.join(" | ")}`
+          : "  Aider .aider.conf.yml: found (defaults)"
+      );
+    }
+
+    if (configAudit.continueDev?.found) {
+      const parts = [];
+      if (configAudit.continueDev.proxy) parts.push(`proxy=${configAudit.continueDev.proxy}`);
+      if (configAudit.continueDev.verifySsl === false) parts.push("verifySsl=false");
+      if (configAudit.continueDev.caBundlePath) parts.push(`caBundle=${configAudit.continueDev.caBundlePath}`);
+      lines.push(
+        parts.length > 0
+          ? `  Continue config.json: ${parts.join(" | ")}`
+          : "  Continue config.json: found (no proxy overrides)"
+      );
+    }
   }
 
   const allIssues = combineIssues(envAudit, configAudit);
@@ -197,6 +241,9 @@ export function formatReport({
           details.push(`tunnel=${item.proxyConnectMs}ms`);
         }
         if (item.tlsProtocol) details.push(`tls=${item.tlsProtocol}`);
+        if (item.cfPop) details.push(`pop=${item.cfPop}`);
+        if (typeof item.h2Supported === "boolean") details.push(`h2=${item.h2Supported ? "yes" : "no"}`);
+        if (item.proxyBuffered) details.push(paint(color, "33", "buffered=yes"));
         if (item.tlsIssuer) details.push(`issuer=${item.tlsIssuer}`);
         if (item.fakeIpDetected && item.resolvedIp) {
           details.push(paint(color, "33", `fake-ip=${item.resolvedIp} (TUN)`));
@@ -227,6 +274,10 @@ export function formatReport({
 
   const verdict = summarizeVerdict({ allIssues, probes, envOnly });
   lines.push("");
+  if (grade) {
+    const gColor = grade.grade === "S" || grade.grade === "A" ? "1;32" : grade.grade === "B" ? "1;36" : "1;33";
+    lines.push(`Grade:   ${paint(color, gColor, `${grade.grade} (${grade.score}/100)`)} - ${grade.summary}`);
+  }
   lines.push(`Verdict: ${paint(color, verdict.ok ? "1;32" : "1;31", verdict.text)}`);
   lines.push("");
   return lines.join("\n");
@@ -243,12 +294,16 @@ export function formatMarkdownReport({
   localProxies = [],
   probes = [],
   fixCommands = [],
+  grade = null,
   envOnly = false
 }) {
   const lines = [];
   lines.push(`### AI API Connectivity Diagnostic (\`ai-api-check\` v${version})`);
   lines.push("");
   lines.push(`- **Platform / Node**: \`${process.platform}\` / \`${process.version}\``);
+  if (grade) {
+    lines.push(`- **Health Grade**: **${grade.grade}** (${grade.score}/100) — ${grade.summary}`);
+  }
 
   if (systemProxy) {
     const sysText = systemProxy.enabled
@@ -285,12 +340,16 @@ export function formatMarkdownReport({
     lines.push("");
     lines.push("#### Connectivity Matrix");
     lines.push("");
-    lines.push("| Mode | Target | Result | DNS | TCP | TLS | TTFB | Total | Issuer |");
-    lines.push("|---|---|---|---|---|---|---|---|---|");
+    lines.push("| Mode | Target | Result | POP / H2 | DNS | TCP | TLS | TTFB | Total | Issuer |");
+    lines.push("|---|---|---|---|---|---|---|---|---|---|");
     for (const item of probes) {
       const resultCol = item.reachable ? `OK (${item.httpStatus})` : `\`${item.errorCode || "FAIL"}\``;
+      const edge = [
+        item.cfPop || null,
+        typeof item.h2Supported === "boolean" ? (item.h2Supported ? "H2" : "H1") : null
+      ].filter(Boolean).join(" ") || "-";
       lines.push(
-        `| ${item.mode || "direct"} | ${item.name} | ${resultCol} | ${formatMs(item.dnsMs)} | ${formatMs(item.tcpMs)} | ${formatMs(item.tlsMs)} | ${formatMs(item.ttfbMs)} | ${formatMs(item.totalMs)} | ${item.tlsIssuer || "-"} |`
+        `| ${item.mode || "direct"} | ${item.name} | ${resultCol} | ${edge} | ${formatMs(item.dnsMs)} | ${formatMs(item.tcpMs)} | ${formatMs(item.tlsMs)} | ${formatMs(item.ttfbMs)} | ${formatMs(item.totalMs)} | ${item.tlsIssuer || "-"} |`
       );
     }
   }

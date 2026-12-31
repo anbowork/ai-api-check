@@ -184,13 +184,62 @@ function extractTlsIssuer(tlsSocket) {
   }
 }
 
+function parseResponseHeaders(rawHeaderBlock) {
+  const lines = String(rawHeaderBlock || "").split("\r\n");
+  const statusLine = lines[0] || "";
+  const statusMatch = /^HTTP\/(\d+(?:\.\d+)?)\s+(\d{3})/.exec(statusLine);
+  const httpVersion = statusMatch ? statusMatch[1] : null;
+  const status = statusMatch ? Number(statusMatch[2]) : null;
+  const headers = {};
+  for (let i = 1; i < lines.length; i += 1) {
+    const colon = lines[i].indexOf(":");
+    if (colon === -1) continue;
+    const k = lines[i].slice(0, colon).trim().toLowerCase();
+    const v = lines[i].slice(colon + 1).trim();
+    if (k && !(k in headers)) headers[k] = v;
+  }
+  const serverHeader = headers.server || null;
+  let cfPop = null;
+  if (headers["cf-ray"]) {
+    const popMatch = /-([A-Za-z]{3})\s*$/.exec(headers["cf-ray"]);
+    if (popMatch) cfPop = popMatch[1].toUpperCase();
+  }
+  const accel = String(headers["x-accel-buffering"] || "").toLowerCase();
+  const proxyBuffered = httpVersion === "1.0" || accel === "yes";
+  return { status, httpVersion, serverHeader, cfPop, proxyBuffered };
+}
+
 function sendHttpProbe({ socket, requestText, deadline }) {
   return new Promise((resolve, reject) => {
     const ms = remainingMs(deadline);
     let buffer = "";
+    let settled = false;
     const reqStart = performance.now();
 
+    function finish(meta, ttfbMs) {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      socket.destroy();
+      resolve({
+        status: meta.status,
+        httpVersion: meta.httpVersion,
+        serverHeader: meta.serverHeader,
+        cfPop: meta.cfPop,
+        proxyBuffered: meta.proxyBuffered,
+        ttfbMs
+      });
+    }
+
     const onTimeout = () => {
+      if (settled) return;
+      const lineEnd = buffer.indexOf("\r\n");
+      const firstLine = lineEnd === -1 ? buffer : buffer.slice(0, lineEnd);
+      if (/^HTTP\/\d+(?:\.\d+)?\s+\d{3}/.test(firstLine)) {
+        finish(parseResponseHeaders(buffer), roundMs(performance.now() - reqStart));
+        return;
+      }
+      settled = true;
       const err = new Error(`HTTP response timed out after ${ms}ms`);
       err.code = "TIMEOUT";
       cleanup();
@@ -199,35 +248,47 @@ function sendHttpProbe({ socket, requestText, deadline }) {
     };
 
     const onError = (err) => {
+      if (settled) return;
+      settled = true;
       cleanup();
       socket.destroy();
       reject(err);
     };
 
     const onClose = () => {
-      if (!buffer) {
-        const err = new Error("Connection closed before HTTP status line was received");
-        err.code = "RESET";
-        cleanup();
-        reject(err);
+      if (settled) return;
+      const meta = parseResponseHeaders(buffer);
+      if (meta.status !== null) {
+        finish(meta, roundMs(performance.now() - reqStart));
+        return;
       }
+      settled = true;
+      const err = new Error("Connection closed before HTTP status line was received");
+      err.code = "RESET";
+      cleanup();
+      reject(err);
     };
 
+    let firstTtfbMs = null;
     const onData = (chunk) => {
+      if (settled) return;
+      if (firstTtfbMs === null) firstTtfbMs = roundMs(performance.now() - reqStart);
       buffer += chunk.toString("latin1");
       const lineEnd = buffer.indexOf("\r\n");
       const firstLine = lineEnd === -1 ? buffer : buffer.slice(0, lineEnd);
       const match = /^HTTP\/\d+(?:\.\d+)?\s+(\d{3})/.exec(firstLine);
-      if (match) {
-        const ttfbMs = roundMs(performance.now() - reqStart);
-        cleanup();
-        socket.destroy();
-        resolve({ status: Number(match[1]), ttfbMs });
-      } else if (lineEnd !== -1) {
+      if (lineEnd !== -1 && !match) {
+        settled = true;
         const err = new Error(`Unexpected HTTP status line: ${firstLine.slice(0, 80)}`);
         cleanup();
         socket.destroy();
         reject(err);
+        return;
+      }
+      const headerEnd = buffer.indexOf("\r\n\r\n");
+      if (match && (headerEnd !== -1 || buffer.length >= 8192)) {
+        const block = headerEnd !== -1 ? buffer.slice(0, headerEnd) : buffer.slice(0, 8192);
+        finish(parseResponseHeaders(block), firstTtfbMs);
       }
     };
 
@@ -246,6 +307,68 @@ function sendHttpProbe({ socket, requestText, deadline }) {
     socket.on("data", onData);
     socket.write(requestText);
   });
+}
+
+async function probeH2Alpn({ targetUrl, targetPort, proxy = null, resolvedIp = null, timeoutMs = 4000 }) {
+  const deadline = performance.now() + timeoutMs;
+  let sock = null;
+  try {
+    if (proxy) {
+      const proxyUrl = new URL(proxy);
+      const proxyProto = proxyUrl.protocol.toLowerCase();
+      const isSocksProxy = SOCKS5_SCHEMES.has(proxyProto);
+      const proxyPort = Number(proxyUrl.port) || (isSocksProxy ? 1080 : proxyProto === "https:" ? 443 : 80);
+      sock = await connectTcp({
+        host: proxyUrl.hostname.replace(/^\[|\]$/g, ""),
+        port: proxyPort,
+        deadline
+      });
+      if (isSocksProxy) {
+        await negotiateSocks5Tunnel({ socket: sock, targetHost: targetUrl.hostname, targetPort, proxyUrl, deadline });
+      } else {
+        if (proxyProto === "https:") {
+          sock = await upgradeTls({ socket: sock, servername: proxyUrl.hostname, deadline });
+        }
+        await negotiateConnectTunnel({ socket: sock, targetHost: targetUrl.hostname, targetPort, proxyUrl, deadline });
+      }
+    } else {
+      const host = resolvedIp || (await dns.lookup(targetUrl.hostname)).address;
+      sock = await connectTcp({ host, port: targetPort, deadline });
+    }
+
+    const tlsSocket = await new Promise((resolve, reject) => {
+      const ms = remainingMs(deadline);
+      const s = tls.connect({
+        socket: sock,
+        servername: targetUrl.hostname,
+        ALPNProtocols: ["h2", "http/1.1"]
+      });
+      const onErr = (err) => {
+        s.destroy();
+        reject(err);
+      };
+      const onTimeout = () => {
+        s.destroy();
+        reject(new Error(`ALPN probe timed out after ${ms}ms`));
+      };
+      s.setTimeout(ms);
+      s.once("error", onErr);
+      s.once("timeout", onTimeout);
+      s.once("secureConnect", () => {
+        s.setTimeout(0);
+        s.off("error", onErr);
+        s.off("timeout", onTimeout);
+        resolve(s);
+      });
+    });
+
+    const negotiated = tlsSocket.alpnProtocol || "http/1.1";
+    tlsSocket.destroy();
+    return { h2Supported: negotiated === "h2", negotiatedAlpn: negotiated };
+  } catch {
+    if (sock && !sock.destroyed) sock.destroy();
+    return { h2Supported: null, negotiatedAlpn: null };
+  }
 }
 
 function negotiateConnectTunnel({ socket, targetHost, targetPort, proxyUrl, deadline }) {
@@ -534,7 +657,14 @@ export function shouldBypassProxy(url, env = process.env) {
  * Probe a single AI API endpoint directly or via an HTTP CONNECT / SOCKS5 proxy.
  * Never sends API keys; any valid HTTP response confirms network + TLS reachability.
  */
-export async function probeEndpoint({ name, url, proxy = null, mode = null, timeoutMs = 8000 }) {
+export async function probeEndpoint({
+  name,
+  url,
+  proxy = null,
+  mode = null,
+  timeoutMs = 8000,
+  streamCheck = false
+}) {
   const startTotal = performance.now();
   const deadline = startTotal + timeoutMs;
   const resolvedMode = mode || (proxy ? "proxy" : "direct");
@@ -580,6 +710,12 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
     resolvedIp: null,
     fakeIpDetected: false,
     httpStatus: null,
+    httpVersion: null,
+    serverHeader: null,
+    cfPop: null,
+    proxyBuffered: false,
+    h2Supported: null,
+    negotiatedAlpn: null,
     dnsMs: null,
     tcpMs: null,
     proxyConnectMs: null,
@@ -664,6 +800,10 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
 
         const httpRes = await sendHttpProbe({ socket: activeSocket, requestText: req, deadline });
         result.httpStatus = httpRes.status;
+        result.httpVersion = httpRes.httpVersion;
+        result.serverHeader = httpRes.serverHeader;
+        result.cfPop = httpRes.cfPop;
+        result.proxyBuffered = httpRes.proxyBuffered;
         result.ttfbMs = httpRes.ttfbMs;
       } else {
         if (proxyProto === "https:") {
@@ -706,6 +846,10 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
 
           const httpRes = await sendHttpProbe({ socket: activeSocket, requestText: req, deadline });
           result.httpStatus = httpRes.status;
+          result.httpVersion = httpRes.httpVersion;
+          result.serverHeader = httpRes.serverHeader;
+          result.cfPop = httpRes.cfPop;
+          result.proxyBuffered = httpRes.proxyBuffered;
           result.ttfbMs = httpRes.ttfbMs;
         } else {
           const proxyHeaders = [
@@ -730,6 +874,10 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
             deadline
           });
           result.httpStatus = httpRes.status;
+          result.httpVersion = httpRes.httpVersion;
+          result.serverHeader = httpRes.serverHeader;
+          result.cfPop = httpRes.cfPop;
+          result.proxyBuffered = httpRes.proxyBuffered;
           result.ttfbMs = httpRes.ttfbMs;
         }
       }
@@ -777,7 +925,23 @@ export async function probeEndpoint({ name, url, proxy = null, mode = null, time
 
       const httpRes = await sendHttpProbe({ socket: activeSocket, requestText: req, deadline });
       result.httpStatus = httpRes.status;
+      result.httpVersion = httpRes.httpVersion;
+      result.serverHeader = httpRes.serverHeader;
+      result.cfPop = httpRes.cfPop;
+      result.proxyBuffered = httpRes.proxyBuffered;
       result.ttfbMs = httpRes.ttfbMs;
+    }
+
+    if (streamCheck && isHttpsTarget) {
+      const alpnRes = await probeH2Alpn({
+        targetUrl,
+        targetPort,
+        proxy,
+        resolvedIp: result.resolvedIp,
+        timeoutMs: Math.min(4000, Math.max(1500, remainingMs(deadline)))
+      });
+      result.h2Supported = alpnRes.h2Supported;
+      result.negotiatedAlpn = alpnRes.negotiatedAlpn;
     }
 
     result.reachable = true;

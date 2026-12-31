@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import {
   check,
+  compareGrades,
   copyToClipboard,
   detectShell,
   formatMarkdownReport,
@@ -15,7 +16,8 @@ import {
   raceLocalProxies,
   resolveProviderTargets,
   runMcpServer,
-  summarizeWatchStats
+  summarizeWatchStats,
+  writeReportFile
 } from "../src/index.mjs";
 
 const require = createRequire(import.meta.url);
@@ -24,38 +26,51 @@ const pkg = require("../package.json");
 function printHelp() {
   console.log(`ai-api-check v${pkg.version}
 
-Zero-dependency diagnostic CLI for all ${PROVIDERS.length} mainstream overseas AI APIs & coding CLIs
-(Claude, OpenAI/Codex, Gemini, Grok, Meta AI, Cursor, Copilot, etc.).
-Audits proxy env vars, OS system proxy, CLI configs, and direct vs HTTP/SOCKS5 reachability.
+Zero-dependency diagnostic CLI for ${PROVIDERS.length} AI APIs & coding tools
+(Claude, OpenAI/Codex, Gemini, Grok, Meta AI, Cursor, Copilot, Windsurf, etc.).
+Audits proxy env vars, OS system proxy, 7 AI IDE/CLI configs, Fake-IP, TLS MITM,
+Edge POP & HTTP/2 ALPN readiness, and exports 5-section vector PDF / HTML reports.
 
 Usage:
   ai-api-check [targets...] [options]
+  ai-api-check mcp
 
 Examples:
-  ai-api-check                     Probe 5 flagship overseas AI labs
-  ai-api-check all                 Probe all ${PROVIDERS.length} built-in endpoints
-  ai-api-check cursor,copilot      Probe specific providers, aliases, or categories
+  ai-api-check                         Probe 5 flagship AI labs + env & 7-client audit
+  ai-api-check all --pdf               Probe all ${PROVIDERS.length} endpoints & export PDF report
+  ai-api-check cursor,copilot --share  Probe coding tools with masked IPs & home paths
+  ai-api-check --stream-check          Verify TLS ALPN HTTP/2 readiness for streaming
   eval "$(npx @anbowork/ai-api-check --export)"
   npx @anbowork/ai-api-check --watch 3 --count 10
-  npx @anbowork/ai-api-check --svg report.svg
+  npx @anbowork/ai-api-check --min-grade A --max-latency 1200
+
+Subcommands:
+  mcp                 Run zero-dependency stdio MCP server (5 tools)
 
 Options:
-  --env-only          Audit environment and configs without network probes
-  --all               Probe all ${PROVIDERS.length} mainstream overseas AI & coding endpoints
-  -p, --provider <id> Probe specific provider IDs, aliases (e.g. cursor,flux,twitter,fb), or categories (repeatable)
+  --env-only          Audit environment and 7 AI IDE/CLI configs without network probes
+  --all               Probe all ${PROVIDERS.length} built-in AI & coding endpoints
+  -p, --provider <id> Probe specific provider IDs, aliases (e.g. cursor,flux,xai), or categories (repeatable)
   --list-providers    List all built-in AI providers, aliases, and categories
   --url <url>         Probe a custom URL (repeatable; replaces default targets)
   --proxy <url>       Force probing via a specific HTTP CONNECT or SOCKS5 proxy
-  --export            Race local proxies & print eval-ready shell export commands
-  --mcp               Run zero-dependency stdio MCP server for AI coding agents
+  --stream-check      Probe TLS ALPN HTTP/2 readiness for streaming AI responses
+  --share             Mask non-loopback IPv4 addresses (a.b.*.*) and local user paths (~)
+  --pdf [path]        Export zero-dependency vector PDF 5-section report (default: ai-api-check-report.pdf)
+  --html [path]       Export standalone zero-CDN HTML 5-section report (default: ai-api-check-report.html)
+  --report <path>     Export report (.pdf or .html)
   --svg [path]        Save a shareable SVG scorecard (default: ai-api-check-report.svg)
+  --min-grade <G>     CI gate: exit code 3 if health grade is below S/A/B/C/D
+  --max-latency <ms>  CI gate: exit code 3 if any reachable target exceeds latency ms
+  --export            Race local proxies & print eval-ready shell export commands
+  --mcp               Alias for the mcp subcommand
   --copy              Copy redacted report (Markdown/JSON) to clipboard
   --watch [sec]       Continuously monitor jitter & packet loss (default: 5s)
   --count <n>         Stop --watch after N rounds
   --direct-only       Only run direct probes (skip auto-detected proxy A/B check)
   --no-system-proxy   Skip OS system proxy detection (Windows registry / macOS scutil)
   --no-port-scan      Skip local proxy port auto-discovery (7890, 7897, 10808, ...)
-  --no-config         Skip ~/.claude/settings.json, ~/.codex/config.toml, and ~/.gemini/settings.json inspection
+  --no-config         Skip local AI IDE/CLI config inspection
   --timeout <ms>      Per-target timeout in milliseconds (default: 8000)
   --markdown, --md    Print redacted GitHub-Issue-ready Markdown report
   --json              Print machine-readable JSON output
@@ -73,6 +88,11 @@ function parseArgs(argv) {
     listProviders: false,
     urls: [],
     proxy: null,
+    streamCheck: false,
+    share: false,
+    reportPath: null,
+    minGrade: null,
+    maxLatencyMs: null,
     exportMode: false,
     mcp: false,
     svgPath: null,
@@ -93,7 +113,9 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--env-only") {
+    if (arg === "mcp" && i === 0) {
+      opts.mcp = true;
+    } else if (arg === "--env-only") {
       opts.envOnly = true;
     } else if (arg === "--all") {
       opts.all = true;
@@ -103,8 +125,46 @@ function parseArgs(argv) {
       opts.exportMode = true;
     } else if (arg === "--mcp") {
       opts.mcp = true;
+    } else if (arg === "--stream-check") {
+      opts.streamCheck = true;
+    } else if (arg === "--share" || arg === "--mask-ip") {
+      opts.share = true;
     } else if (arg === "--copy") {
       opts.copy = true;
+    } else if (arg === "--pdf") {
+      const next = argv[i + 1];
+      if (next && !next.startsWith("-") && /\.pdf$/i.test(next)) {
+        opts.reportPath = next;
+        i += 1;
+      } else {
+        opts.reportPath = "ai-api-check-report.pdf";
+      }
+    } else if (arg === "--html") {
+      const next = argv[i + 1];
+      if (next && !next.startsWith("-") && /\.html?$/i.test(next)) {
+        opts.reportPath = next;
+        i += 1;
+      } else {
+        opts.reportPath = "ai-api-check-report.html";
+      }
+    } else if (arg === "--report") {
+      const next = argv[++i];
+      if (!next) throw new Error("Missing value for --report");
+      opts.reportPath = next;
+    } else if (arg === "--min-grade") {
+      const next = argv[++i];
+      const upper = String(next || "").trim().toUpperCase();
+      if (!["S", "A", "B", "C", "D"].includes(upper)) {
+        throw new Error(`Invalid --min-grade value: ${next ?? ""} (expected S, A, B, C, or D)`);
+      }
+      opts.minGrade = upper;
+    } else if (arg === "--max-latency") {
+      const next = argv[++i];
+      const parsed = Number(next);
+      if (!next || !Number.isFinite(parsed) || parsed <= 0) {
+        throw new Error(`Invalid --max-latency value: ${next ?? ""}`);
+      }
+      opts.maxLatencyMs = parsed;
     } else if (arg === "--svg") {
       const next = argv[i + 1];
       if (next && !next.startsWith("-") && /\.svg$/i.test(next)) {
@@ -201,6 +261,8 @@ async function runWatchMode(opts) {
         urls: opts.urls,
         proxy: opts.proxy,
         directOnly: opts.directOnly,
+        streamCheck: opts.streamCheck,
+        share: opts.share,
         envOnly: false,
         timeout: opts.timeoutMs,
         systemProxy: !opts.noSystemProxy,
@@ -339,6 +401,8 @@ async function main() {
       urls: opts.urls,
       proxy: opts.proxy,
       directOnly: opts.directOnly,
+      streamCheck: opts.streamCheck,
+      share: opts.share,
       envOnly: opts.envOnly,
       timeout: opts.timeoutMs,
       systemProxy: !opts.noSystemProxy,
@@ -355,6 +419,7 @@ async function main() {
     ok,
     version,
     envOnly,
+    grade,
     systemProxy,
     localProxies,
     envAudit,
@@ -364,21 +429,7 @@ async function main() {
   } = result;
 
   const jsonPayload = opts.json
-    ? JSON.stringify(
-        {
-          ok,
-          version,
-          envOnly,
-          systemProxy,
-          localProxies,
-          envAudit,
-          configAudit,
-          probes,
-          fixCommands
-        },
-        null,
-        2
-      )
+    ? JSON.stringify(result, null, 2)
     : null;
 
   const markdownPayload =
@@ -391,6 +442,7 @@ async function main() {
           localProxies,
           probes,
           fixCommands,
+          grade,
           envOnly
         })
       : null;
@@ -410,10 +462,16 @@ async function main() {
         localProxies,
         probes,
         fixCommands,
+        grade,
         envOnly,
         color: useColor
       })
     );
+  }
+
+  if (opts.reportPath) {
+    const written = await writeReportFile(opts.reportPath, result, { share: opts.share });
+    console.error(`Saved ${written.format.toUpperCase()} report to ${opts.reportPath} (${written.bytes} bytes)`);
   }
 
   if (opts.svgPath) {
@@ -432,7 +490,22 @@ async function main() {
     }
   }
 
-  if (!ok) {
+  // CI policy gate checks (exit code 3)
+  const gateFailures = [];
+  if (opts.minGrade && !compareGrades(grade?.grade, opts.minGrade)) {
+    gateFailures.push(`grade ${grade?.grade} is below required --min-grade ${opts.minGrade}`);
+  }
+  if (opts.maxLatencyMs !== null) {
+    const slow = probes.filter((p) => p.reachable && typeof p.totalMs === "number" && p.totalMs > opts.maxLatencyMs);
+    if (slow.length > 0) {
+      gateFailures.push(`${slow.length} target(s) exceeded --max-latency ${opts.maxLatencyMs}ms`);
+    }
+  }
+
+  if (gateFailures.length > 0) {
+    console.error(`Gate failed: ${gateFailures.join("; ")}`);
+    process.exitCode = 3;
+  } else if (!ok) {
     process.exitCode = 1;
   }
 }

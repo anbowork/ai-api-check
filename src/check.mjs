@@ -5,6 +5,7 @@ import { detectShell, generateFixCommands } from "./fix.mjs";
 import { scanLocalProxyPorts } from "./local-ports.mjs";
 import { probeEndpoint, resolveAutoProxy, shouldBypassProxy } from "./probe.mjs";
 import { DEFAULT_TARGETS, EXTENDED_TARGETS, resolveProviderTargets } from "./providers.mjs";
+import { computeHealthGrade, redactResultForShare } from "./report.mjs";
 import { detectSystemProxy } from "./system-proxy.mjs";
 
 const require = createRequire(import.meta.url);
@@ -53,6 +54,8 @@ export async function check(input = {}) {
   const envOnly = Boolean(opts.envOnly);
   const directOnly = Boolean(opts.directOnly);
   const all = Boolean(opts.all);
+  const streamCheck = Boolean(opts.streamCheck);
+  const share = Boolean(opts.share);
   const proxy = opts.proxy ?? null;
   const timeoutMs = opts.timeout ?? opts.timeoutMs ?? 8000;
   const checkSystemProxy = opts.systemProxy !== false;
@@ -74,6 +77,8 @@ export async function check(input = {}) {
   const configAudit = checkConfig
     ? auditCliConfigs({
         ...(opts.homeDir !== undefined ? { homeDir: opts.homeDir } : {}),
+        ...(opts.appDataDir !== undefined ? { appDataDir: opts.appDataDir } : {}),
+        platform,
         env,
         systemProxy
       })
@@ -111,7 +116,8 @@ export async function check(input = {}) {
             url: target.url,
             proxy,
             mode: "proxy",
-            timeoutMs
+            timeoutMs,
+            streamCheck
           })
         )
       );
@@ -128,7 +134,8 @@ export async function check(input = {}) {
             url: target.url,
             proxy: null,
             mode: "direct",
-            timeoutMs
+            timeoutMs,
+            streamCheck
           })
         );
       }
@@ -144,7 +151,8 @@ export async function check(input = {}) {
               url: target.url,
               proxy: autoProxy.proxyUrl,
               mode: autoProxy.source,
-              timeoutMs
+              timeoutMs,
+              streamCheck
             })
           );
         }
@@ -172,10 +180,19 @@ export async function check(input = {}) {
     }
   }
 
-  return {
+  const grade = computeHealthGrade({
+    envAudit,
+    configAudit,
+    localProxies,
+    probes,
+    envOnly
+  });
+
+  const payload = {
     ok: !hasErrors && !hasConnectivityFailure,
     version: PKG_VERSION,
     envOnly,
+    grade,
     issues,
     probes,
     fixCommands,
@@ -184,6 +201,8 @@ export async function check(input = {}) {
     envAudit,
     configAudit
   };
+
+  return share ? redactResultForShare(payload) : payload;
 }
 
 export default check;

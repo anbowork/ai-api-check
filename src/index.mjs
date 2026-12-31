@@ -21,7 +21,7 @@ export {
 } from "./probe.mjs";
 export { detectSystemProxy, parseMacScutilProxy, parseWindowsRegProxy } from "./system-proxy.mjs";
 export { KNOWN_LOCAL_PROXY_PORTS, scanLocalProxyPorts } from "./local-ports.mjs";
-export { auditCliConfigs, parseCodexConfigToml } from "./configs.mjs";
+export { auditCliConfigs, parseAiderConfigYml, parseCodexConfigToml } from "./configs.mjs";
 export { detectShell, generateFixCommands } from "./fix.mjs";
 export {
   formatMarkdownReport,
@@ -30,3 +30,11 @@ export {
   formatWatchSummary,
   summarizeWatchStats
 } from "./format.mjs";
+export {
+  compareGrades,
+  computeHealthGrade,
+  generateHtmlReport,
+  generatePdfReport,
+  redactResultForShare,
+  writeReportFile
+} from "./report.mjs";

@@ -9,6 +9,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import checkDefault, {
   check,
+  compareGrades,
+  computeHealthGrade,
   DEFAULT_TARGETS,
   EXTENDED_TARGETS,
   PROVIDERS,
@@ -24,18 +26,23 @@ import checkDefault, {
   formatWatchSummary,
   generateExportScript,
   generateFixCommands,
+  generateHtmlReport,
+  generatePdfReport,
   handleMcpMessage,
   isFakeIp,
   matchesNoProxy,
+  parseAiderConfigYml,
   parseCodexConfigToml,
   parseMacScutilProxy,
   parseWindowsRegProxy,
   probeEndpoint,
   raceLocalProxies,
+  redactResultForShare,
   redactUrl,
   resolveProviderTargets,
   scanLocalProxyPorts,
-  summarizeWatchStats
+  summarizeWatchStats,
+  writeReportFile
 } from "../src/index.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -631,7 +638,7 @@ test("auditProxyEnv detects expanded overseas AI custom base URL environment var
 });
 
 test("formatProviderList and CLI provider flags work accurately", () => {
-  const listText = formatProviderList({ version: "0.4.4", providers: PROVIDERS, color: false });
+  const listText = formatProviderList({ version: "0.5.0", providers: PROVIDERS, color: false });
   assert.equal(listText.includes("Supported AI Providers (36)"), true);
   assert.equal(listText.includes("xAI (Grok)"), true);
   assert.equal(listText.includes("Meta AI (Muse)"), true);
@@ -642,7 +649,7 @@ test("formatProviderList and CLI provider flags work accurately", () => {
 
   const versionRun = spawnSync(process.execPath, [CLI_PATH, "--version"], { encoding: "utf8" });
   assert.equal(versionRun.status, 0);
-  assert.equal(versionRun.stdout.trim(), "0.4.4");
+  assert.equal(versionRun.stdout.trim(), "0.5.0");
 
   const listRun = spawnSync(process.execPath, [CLI_PATH, "--list-providers"], { encoding: "utf8" });
   assert.equal(listRun.status, 0);
@@ -684,7 +691,7 @@ test("check() high-level API supports zero-config, shorthand strings, default ex
     }
   });
   assert.equal(envOnlyRes.ok, true);
-  assert.equal(envOnlyRes.version, "0.4.4");
+  assert.equal(envOnlyRes.version, "0.5.0");
   assert.equal(envOnlyRes.issues.some((i) => i.code === "HTTPS_PROXY_SCHEME"), true);
   assert.equal(envOnlyRes.fixCommands.length > 0, true);
   assert.equal(JSON.stringify(envOnlyRes).includes("secret"), false);
@@ -753,7 +760,7 @@ test("check() high-level API supports zero-config, shorthand strings, default ex
 test("handleMcpMessage serves initialize, ping, tools/list, tools/call, and rejects unknown methods", async () => {
   const initRes = await handleMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize" });
   assert.equal(initRes.result.serverInfo.name, "ai-api-check");
-  assert.equal(initRes.result.serverInfo.version, "0.4.4");
+  assert.equal(initRes.result.serverInfo.version, "0.5.0");
 
   const notifRes = await handleMcpMessage({ jsonrpc: "2.0", method: "notifications/initialized" });
   assert.equal(notifRes, null);
@@ -762,11 +769,17 @@ test("handleMcpMessage serves initialize, ping, tools/list, tools/call, and reje
   assert.deepEqual(pingRes.result, {});
 
   const listRes = await handleMcpMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" });
-  assert.equal(listRes.result.tools.length, 3);
+  assert.equal(listRes.result.tools.length, 5);
   const names = new Set(listRes.result.tools.map((t) => t.name));
   assert.equal(names.has("diagnose_ai_connectivity"), true);
   assert.equal(names.has("audit_proxy_env"), true);
   assert.equal(names.has("list_ai_providers"), true);
+  assert.equal(names.has("race_local_proxies"), true);
+  assert.equal(names.has("generate_proxy_fixes"), true);
+  for (const t of listRes.result.tools) {
+    assert.equal(t.annotations?.readOnlyHint, true);
+    assert.equal(t.annotations?.destructiveHint, false);
+  }
 
   const callProviders = await handleMcpMessage({
     jsonrpc: "2.0",
@@ -941,4 +954,199 @@ test("keeps server.json aligned with package.json and Official MCP Registry cons
   assert.equal(server.packages[0].version, pkg.version);
   assert.equal(server.packages[0].transport.type, "stdio");
   assert.equal(server.description.length <= 100, true);
+});
+
+test("v0.5.0 audits Cursor, Windsurf, Aider, and Continue configs without leaking API keys", () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "ai-api-check-v05-home-"));
+  const tmpApp = fs.mkdtempSync(path.join(os.tmpdir(), "ai-api-check-v05-app-"));
+  try {
+    fs.mkdirSync(path.join(tmpApp, "Cursor", "User"), { recursive: true });
+    fs.mkdirSync(path.join(tmpApp, "Windsurf", "User"), { recursive: true });
+    fs.mkdirSync(path.join(tmpHome, ".continue"), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(tmpApp, "Cursor", "User", "settings.json"),
+      '{\n  // JSONC comment\n  "http.proxy": "http://cuser:cpass@127.0.0.1:7891",\n  "cursor.general.disableHttp2": false,\n}'
+    );
+    fs.writeFileSync(
+      path.join(tmpApp, "Windsurf", "User", "settings.json"),
+      JSON.stringify({ "http.proxy": "http://127.0.0.1:7892", "http.proxyStrictSSL": true })
+    );
+    fs.writeFileSync(
+      path.join(tmpHome, ".aider.conf.yml"),
+      [
+        "openai-api-key: sk-aider-secret-never-leak",
+        "openai-api-base: https://relay.example.com/v1",
+        "verify-ssl: false"
+      ].join("\n")
+    );
+    fs.writeFileSync(
+      path.join(tmpHome, ".continue", "config.json"),
+      JSON.stringify({
+        models: [{ apiKey: "sk-continue-never-leak" }],
+        requestOptions: {
+          proxy: "http://127.0.0.1:7893",
+          caBundlePath: path.join(tmpHome, "missing-continue-ca.pem")
+        }
+      })
+    );
+
+    const parsedAider = parseAiderConfigYml(fs.readFileSync(path.join(tmpHome, ".aider.conf.yml"), "utf8"));
+    assert.equal(parsedAider.verifySsl, false);
+    assert.equal(parsedAider.openaiApiBase, "https://relay.example.com/v1");
+
+    const audit = auditCliConfigs({
+      homeDir: tmpHome,
+      appDataDir: tmpApp,
+      env: { HTTPS_PROXY: "http://127.0.0.1:7897" }
+    });
+    const codes = new Set(audit.issues.map((i) => i.code));
+    assert.equal(codes.has("CURSOR_PROXY_CONFLICT"), true);
+    assert.equal(codes.has("CURSOR_HTTP2_PROXY_HINT"), true);
+    assert.equal(codes.has("WINDSURF_PROXY_CONFLICT"), true);
+    assert.equal(codes.has("AIDER_SSL_DISABLED"), true);
+    assert.equal(codes.has("AIDER_CUSTOM_BASE_URL"), true);
+    assert.equal(codes.has("CONTINUE_PROXY_CONFLICT"), true);
+    assert.equal(codes.has("CA_CERT_MISSING"), true);
+    assert.equal(audit.cursor.proxy, "http://***:***@127.0.0.1:7891");
+
+    const serialized = JSON.stringify(audit);
+    assert.equal(serialized.includes("cuser"), false);
+    assert.equal(serialized.includes("cpass"), false);
+    assert.equal(serialized.includes("sk-aider-secret-never-leak"), false);
+    assert.equal(serialized.includes("sk-continue-never-leak"), false);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+    fs.rmSync(tmpApp, { recursive: true, force: true });
+  }
+});
+
+test("v0.5.0 probeEndpoint extracts Cloudflare Edge POP and buffering flags", async () => {
+  const srv = http.createServer((req, res) => {
+    res.writeHead(401, {
+      "Content-Type": "application/json",
+      Server: "cloudflare",
+      "CF-Ray": "8f1234567890abcd-SJC",
+      "X-Accel-Buffering": "yes"
+    });
+    res.end('{"error":"auth"}');
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const { port } = srv.address();
+  try {
+    const res = await probeEndpoint({
+      name: "EdgeMock",
+      url: `http://127.0.0.1:${port}/v1/models`,
+      timeoutMs: 3000
+    });
+    assert.equal(res.reachable, true);
+    assert.equal(res.httpStatus, 401);
+    assert.equal(res.serverHeader, "cloudflare");
+    assert.equal(res.cfPop, "SJC");
+    assert.equal(res.proxyBuffered, true);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
+
+test("v0.5.0 computeHealthGrade, redactResultForShare, vector PDF pagination, HTML report, and CLI gates work", async () => {
+  assert.equal(compareGrades("S", "A"), true);
+  assert.equal(compareGrades("B", "A"), false);
+
+  const syntheticProbes = Array.from({ length: 36 }, (_, idx) => ({
+    name: `AI Provider ${idx + 1}`,
+    url: `https://api${idx + 1}.example.com`,
+    mode: "direct",
+    reachable: true,
+    httpStatus: 401,
+    dnsMs: 12.5,
+    tcpMs: 22.1,
+    tlsMs: 41.0,
+    ttfbMs: 55.4,
+    totalMs: 131.0,
+    resolvedIp: "203.0.113.42",
+    cfPop: "SJC",
+    h2Supported: true
+  }));
+
+  const envAudit = auditProxyEnv({ HTTPS_PROXY: "http://203.0.113.10:7897" });
+  const grade = computeHealthGrade({ envAudit, probes: syntheticProbes });
+  assert.equal(grade.grade, "S");
+  assert.equal(grade.signals.length, 6);
+
+  const shared = redactResultForShare({
+    ok: true,
+    version: "0.5.0",
+    envAudit,
+    configAudit: {
+      claude: { found: true, path: "C:\\Users\\alice\\.claude\\settings.json", env: {} },
+      issues: []
+    },
+    probes: syntheticProbes,
+    grade,
+    fixCommands: []
+  });
+  assert.equal(shared.shared, true);
+  const sharedStr = JSON.stringify(shared);
+  assert.equal(sharedStr.includes("203.0.113.42"), false);
+  assert.equal(sharedStr.includes("203.0.*.*"), true);
+  assert.equal(sharedStr.includes("alice"), false);
+
+  const pdfBuf = generatePdfReport(shared, { share: true });
+  const pdfText = pdfBuf.toString("latin1");
+  assert.equal(pdfText.startsWith("%PDF-1.4"), true);
+  assert.equal(pdfText.includes("%%EOF"), true);
+  assert.equal(pdfText.includes("/Count 2"), true);
+  assert.equal(pdfText.includes("CONTINUED"), true);
+
+  const html = generateHtmlReport(shared, { share: true });
+  assert.equal(html.includes("<!doctype html>"), true);
+  assert.equal(html.includes("AI-API-CHECK DIAGNOSTIC REPORT"), true);
+  assert.equal(html.includes("203.0.113.42"), false);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-api-check-v05-rep-"));
+  const pdfFile = path.join(tmpDir, "out.pdf");
+  const htmlFile = path.join(tmpDir, "out.html");
+  try {
+    const writtenPdf = await writeReportFile(pdfFile, shared);
+    assert.equal(writtenPdf.format, "pdf");
+    assert.equal(fs.existsSync(pdfFile), true);
+    const writtenHtml = await writeReportFile(htmlFile, shared);
+    assert.equal(writtenHtml.format, "html");
+    assert.equal(fs.existsSync(htmlFile), true);
+
+    const cliPdf = spawnSync(
+      process.execPath,
+      [CLI_PATH, "--env-only", "--no-system-proxy", "--no-config", "--share", "--pdf", pdfFile],
+      { env: { PATH: process.env.PATH || "" }, encoding: "utf8" }
+    );
+    assert.equal(cliPdf.status, 0);
+    assert.equal(fs.readFileSync(pdfFile).subarray(0, 8).toString("latin1"), "%PDF-1.4");
+
+    const cliGateFail = spawnSync(
+      process.execPath,
+      [CLI_PATH, "--env-only", "--no-system-proxy", "--no-config", "--min-grade", "S"],
+      {
+        env: {
+          PATH: process.env.PATH || "",
+          HTTPS_PROXY: "https://127.0.0.1:7890",
+          ALL_PROXY: "socks5://127.0.0.1:1080"
+        },
+        encoding: "utf8"
+      }
+    );
+    assert.equal(cliGateFail.status, 3);
+    assert.equal(cliGateFail.stderr.includes("Gate failed"), true);
+
+    const cliMcp = spawnSync(
+      process.execPath,
+      [CLI_PATH, "mcp"],
+      { input: '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n', encoding: "utf8" }
+    );
+    assert.equal(cliMcp.status, 0);
+    const mcpReply = JSON.parse(cliMcp.stdout.trim());
+    assert.equal(mcpReply.result.serverInfo.version, "0.5.0");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

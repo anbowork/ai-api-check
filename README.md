@@ -2,13 +2,14 @@
 
 # ai-api-check
 
-**One command to diagnose proxy, Fake-IP & TLS failures across 36 overseas AI APIs (Claude / OpenAI / Gemini / Grok / Meta Muse / Cursor / Copilot)**
+**One command for a 5-section AI API connectivity report — 7 AI IDE/CLI config audits, Fake-IP & MITM cert detection, HTTP/2 ALPN stream checks, 36 AI endpoints, and zero-dep vector PDF export.**
 
 <p>
   <a href="https://www.npmjs.com/package/@anbowork/ai-api-check"><img src="https://img.shields.io/npm/v/@anbowork/ai-api-check?style=flat-square&color=0581FA&labelColor=0F172A" alt="npm version" /></a>
   <a href="https://www.npmjs.com/package/@anbowork/ai-api-check"><img src="https://img.shields.io/npm/dm/@anbowork/ai-api-check?style=flat-square&color=0581FA&labelColor=0F172A" alt="npm downloads" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20-0581FA?style=flat-square&labelColor=0F172A" alt="Node.js >= 20" />
   <img src="https://img.shields.io/badge/dependencies-0-0581FA?style=flat-square&labelColor=0F172A" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/license-MIT-0581FA?style=flat-square&labelColor=0F172A" alt="MIT License" />
   <a href="https://glama.ai/mcp/servers/anbowork/ai-api-check"><img src="https://glama.ai/mcp/servers/anbowork/ai-api-check/badges/score.svg" alt="Glama MCP Server" /></a>
 </p>
 
@@ -24,30 +25,35 @@ npx @anbowork/ai-api-check
 ```
 
 <p>
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif?v=3" alt="ai-api-check interactive terminal demo" width="860" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/demo.gif?v=5" alt="ai-api-check v0.5.0 interactive terminal diagnostic demo" width="860" />
 </p>
 
 </div>
+
+> Zero secrets read. Proxy credentials are always masked as `***` and `--share` masks non-loopback IPv4 addresses (`a.b.*.*`) and local home paths (`~`).
 
 ---
 
 ## 30-Second Quick Start
 
 ```bash
-# 5 flagship AI labs + env & CLI config audit
+# 5 flagship AI labs + proxy env & 7 AI IDE/CLI config audit + S–D grade
 npx @anbowork/ai-api-check
 
-# Specific providers, aliases, or "all" (36)
-npx @anbowork/ai-api-check cursor,copilot
+# Probe TLS ALPN HTTP/2 streaming readiness & Edge POP + export vector PDF report
+npx @anbowork/ai-api-check --stream-check --pdf
 
-# Race local proxies & export fastest HTTP proxy
+# Probe all 36 built-in AI APIs & coding tools with privacy redaction
+npx @anbowork/ai-api-check all --share --html ai-report.html
+
+# CI policy gate: exit code 3 if grade < A or latency > 1200ms
+npx @anbowork/ai-api-check cursor,copilot --min-grade A --max-latency 1200
+
+# Race local proxies & export fastest HTTP CONNECT proxy to current shell
 eval "$(npx @anbowork/ai-api-check --export)"
 
-# Monitor stream jitter & packet loss
-npx @anbowork/ai-api-check --watch 3 cursor
-
-# Save shareable SVG card + copy redacted report
-npx @anbowork/ai-api-check --svg --copy
+# Monitor streaming jitter & packet loss
+npx @anbowork/ai-api-check --watch 3 --count 10 cursor
 ```
 
 ---
@@ -55,46 +61,69 @@ npx @anbowork/ai-api-check --svg --copy
 ## Why `ai-api-check`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png?v=4" alt="ai-api-check vs curl, claude doctor, and httpstat" width="860" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/vs-mainstream.png?v=5" alt="ai-api-check vs curl, claude doctor, and httpstat" width="860" />
 </p>
 
-- **Pinpoints root causes** — Auto-scans Clash / v2rayN / Surge / Hiddify ports and flags `HTTPS_PROXY=https://`, SOCKS5-in-Node issues, and Claude / Codex / Gemini config conflicts.
-- **Catches hidden traps** — Detects TUN **Fake-IP (`198.18.0.0/15`)** routing and **Zscaler / Charles / mitmproxy** MITM TLS interception certificates automatically.
-- **Zero deps · Zero secret access** — No third-party packages, never reads API keys, and masks all proxy credentials as `***`.
+- **Audits 7 AI CLI & IDE configs without reading keys** — Scans **Claude Code**, **Codex CLI**, **Gemini CLI**, **Cursor IDE** (`http.proxy` & `disableHttp2`), **Windsurf IDE**, **Aider** (`~/.aider.conf.yml`), and **Continue** (`~/.continue/config.json`) alongside Clash / v2rayN / Surge / Hiddify local ports.
+- **Catches hidden streaming & TLS traps** — Detects TUN **Fake-IP (`198.18.0.0/15`)**, **Zscaler / Charles / mitmproxy** MITM TLS interception certificates, Cloudflare Edge POP codes (`SJC`, `LAX`, `NRT`), proxy buffering (`HTTP/1.0` / `x-accel-buffering`), and verifies **HTTP/2 ALPN** via `--stream-check`.
+- **Zero-dep vector PDF / HTML reports & CI gates** — Generates a 5-section A4 **PDF 1.4** (`--pdf`) or zero-CDN **HTML** (`--html`) diagnostic report with automatic pagination for `--all`, an `S–D` health grade, `--share` redaction, and `--min-grade` / `--max-latency` CI gates (exit code `3`).
 
 ---
 
-## AI Agent (MCP) & Node.js API
+## AI Agent Setup (Skills & MCP Server)
 
-Ships with a stdio MCP server and [`SKILL.md`](https://github.com/anbowork/ai-api-check/blob/main/SKILL.md) so Claude Code, Cursor, Codex, and Antigravity can self-diagnose timeouts (`diagnose_ai_connectivity`, `audit_proxy_env`, `list_ai_providers`):
+```bash
+npx skills add anbowork/ai-api-check
+```
+
+Ships with a zero-dependency stdio MCP server exposing **5 read-only annotated tools** (`diagnose_ai_connectivity`, `audit_proxy_env`, `list_ai_providers`, `race_local_proxies`, `generate_proxy_fixes`) and [`SKILL.md`](https://github.com/anbowork/ai-api-check/blob/main/SKILL.md):
 
 ```json
 {
   "mcpServers": {
     "ai-api-check": {
       "command": "npx",
-      "args": ["-y", "@anbowork/ai-api-check", "--mcp"]
+      "args": ["-y", "@anbowork/ai-api-check", "mcp"]
     }
   }
 }
 ```
 
-One-call zero-config Node.js API (low-level `auditProxyEnv`, `scanLocalProxyPorts`, and `probeEndpoint` remain exported):
+Or run via Docker (no local Node.js required):
+
+```json
+{
+  "mcpServers": {
+    "ai-api-check": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "anbohq/ai-api-check", "mcp"]
+    }
+  }
+}
+```
+
+Browse tool schemas and scores on [Glama](https://glama.ai/mcp/servers/anbowork/ai-api-check).
+
+### One-Call Node.js API (ESM)
 
 ```js
-import { check } from "@anbowork/ai-api-check";
+import { check, writeReportFile } from "@anbowork/ai-api-check";
 
-// Omit for Top 5, pass "all" for all 36
-const res = await check("cursor,copilot");
-console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
+const res = await check({
+  providers: "cursor,copilot",
+  streamCheck: true,
+  share: true
+});
+console.log({ ok: res.ok, grade: res.grade, issues: res.issues });
+await writeReportFile("ai-report.pdf", res, { share: true });
 ```
 
 ---
 
-## 36 Supported Overseas AI Endpoints
+## 36 Supported AI APIs & Coding Endpoints
 
-- **Foundation Labs** (`foundation`, 10) — Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI (Muse) · Mistral · Perplexity, etc.
-- **Inference & Routers** (`inference`, 11) — OpenRouter · Groq · Together · Fireworks · Cerebras · SambaNova · HuggingFace, etc.
+- **Foundation Labs** (`foundation`, 10) — Anthropic · OpenAI · Gemini · xAI (Grok) · Meta AI (Muse) · Mistral · Cohere · Perplexity · AI21 · DeepSeek
+- **Inference & Routers** (`inference`, 11) — OpenRouter · Groq · Together · Fireworks · Cerebras · SambaNova · DeepInfra · Voyage · HuggingFace · GitHub Models · Poe
 - **Multimodal** (`multimodal`, 8) — Replicate · fal.ai · FLUX (BFL) · ElevenLabs · Deepgram · Stability · Runway · Luma
 - **Cloud AI** (`cloud`, 3) — AWS Bedrock · Google Vertex AI · Cloudflare AI
 - **AI Coding & Dev** (`dev`, 4) — Cursor · GitHub Copilot · Windsurf · GitHub
@@ -111,46 +140,32 @@ console.log({ ok: res.ok, issues: res.issues, probes: res.probes });
 > Run `npx @anbowork/ai-api-check --list-providers` to inspect every endpoint URL.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png?v=3" alt="ai-api-check all 36 overseas AI endpoints latency check" width="860" />
+  <img src="https://raw.githubusercontent.com/anbowork/ai-api-check/main/assets/all-providers.png?v=3" alt="ai-api-check all 36 AI endpoints latency check" width="860" />
 </p>
 
 </details>
 
 <details>
-<summary>Full CLI flags & sample output</summary>
+<summary>Full CLI flags & cheat-sheet</summary>
 
-- `--env-only` — Audit env vars, OS proxy, and CLI configs only
+- `mcp` (or `--mcp`) — Run zero-dependency stdio MCP server (5 tools)
+- `--env-only` — Audit env vars, OS proxy, and 7 AI IDE/CLI configs without network probes
 - `--all` / `all` — Probe all 36 built-in endpoints
 - `-p, --provider <id>` — Filter by ID, alias, or category (works positionally)
 - `--url <url>` — Probe custom URLs (works positionally)
 - `--proxy <url>` — Force probing via `http://` or `socks5://` proxy
+- `--stream-check` — Probe TLS ALPN HTTP/2 readiness for streaming responses
+- `--share` / `--mask-ip` — Mask non-loopback IPv4 (`a.b.*.*`) and local home paths (`~`)
+- `--pdf [path]` — Export zero-dependency vector PDF 5-section report
+- `--html [path]` — Export standalone zero-CDN HTML 5-section report
+- `--report <path>` — Export report by extension (`.pdf` or `.html`)
+- `--min-grade <S|A|B|C|D>` / `--max-latency <ms>` — CI policy gates (exit code `3`)
 - `--export` — Race local proxies and print eval-ready export commands
-- `--mcp` — Run zero-dependency stdio MCP server
-- `--svg [path]` — Save SVG scorecard (default: `ai-api-check-report.svg`)
+- `--svg [path]` — Save SVG scorecard
 - `--copy` — Copy redacted Markdown / JSON report to clipboard
-- `--watch [sec]` / `--count <n>` — Monitor jitter & loss (default: `5`s)
+- `--watch [sec]` / `--count <n>` — Monitor jitter & loss
 - `--markdown` / `--json` — Print Markdown report or JSON output
 - `--direct-only` / `--no-system-proxy` / `--no-port-scan` / `--no-config` / `--timeout <ms>` / `--no-color`
-
-```text
-ai-api-check v0.4.3
-===================
-1. Proxy & AI Environment Audit
-  HTTPS_PROXY              https://***:***@127.0.0.1:7897
-  Local Proxy Ports: http://127.0.0.1:7897 (Clash Verge)
-2. Local CLI Config Inspection (No Keys Read)
-  Claude settings.json: found | Codex config.toml: found | Gemini settings.json: found
-  [WARN] HTTPS_PROXY_SCHEME: HTTPS_PROXY uses https://; local listeners expect http://.
-3. Endpoint Connectivity & Handshake Latency
-  Mode    Target       Result      DNS      TCP      TLS      TTFB     Total
-  direct  Anthropic    TIMEOUT     12.1ms   -        -        -        8001.2ms
-  env     Anthropic    OK (405)    -        3.1ms    51.4ms   60.1ms   114.6ms
-  env     OpenAI       OK (401)    -        2.8ms    46.5ms   55.2ms   104.5ms
-  env     Gemini       OK (403)    -        2.9ms    42.3ms   48.9ms   94.1ms
-  env     xAI (Grok)   OK (401)    -        3.1ms    48.6ms   59.4ms   111.1ms
-  env     Meta AI (Muse) OK (401)  -        3.0ms    44.7ms   53.8ms   101.5ms
-Verdict: ACTION REQUIRED (1 unreachable target(s), 1 warning(s))
-```
 
 </details>
 
